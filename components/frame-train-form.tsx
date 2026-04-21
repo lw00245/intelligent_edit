@@ -1,0 +1,255 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { FrameTask } from "@/lib/mock-data";
+
+function normalizeProjectPath(v: string) {
+  return v.replace(/^\/+/, "").trim();
+}
+
+type RuntimeFrameTaskItem = {
+  id: string;
+  submittedTaskName: string;
+  submittedBaseLora: string | null;
+  submittedProjectPath: string;
+};
+
+type RuntimeRoleTaskItem = {
+  name: string;
+  status: "已完成" | "训练中" | "失败";
+};
+
+export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskId?: string }) {
+  const [taskName, setTaskName] = useState(task?.name ?? "mofan_project_肘击");
+  const [baseLora, setBaseLora] = useState(task?.model ?? "");
+  const [uploadPath, setUploadPath] = useState(task?.uploadPath ?? "/OSS/test_data/Projects/莫凡肘击");
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [roleModelOptions, setRoleModelOptions] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!taskId) {
+      return;
+    }
+
+    fetch(`/api/frame-task/item/${encodeURIComponent(taskId)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { item?: RuntimeFrameTaskItem } | null) => {
+        const item = data?.item;
+        if (!item) {
+          return;
+        }
+
+        setTaskName(item.submittedTaskName || taskName);
+        setBaseLora(item.submittedBaseLora || "");
+        setUploadPath(item.submittedProjectPath || uploadPath);
+        window.dispatchEvent(new CustomEvent("frame-preview-set-project", { detail: { projectPath: normalizeProjectPath(item.submittedProjectPath) } }));
+      })
+      .catch(() => {});
+  }, [taskId]);
+
+  useEffect(() => {
+    const normalized = normalizeProjectPath(uploadPath);
+    if (!normalized) {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("frame-preview-set-project", { detail: { projectPath: normalized } }));
+  }, [uploadPath]);
+
+  useEffect(() => {
+    fetch("/api/role-task/list", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data: { items?: RuntimeRoleTaskItem[] }) => {
+        const items = Array.isArray(data.items) ? data.items : [];
+        const names = items
+          .filter((item) => item.status === "已完成")
+          .map((item) => item.name?.trim())
+          .filter((name): name is string => Boolean(name));
+        setRoleModelOptions(Array.from(new Set(names)));
+      })
+      .catch(() => {
+        setRoleModelOptions([]);
+      });
+  }, []);
+
+  const uploadFolder = async (files: FileList | null) => {
+    if (!files || files.length === 0) {
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const form = new FormData();
+      let hasFolderStructure = false;
+
+      Array.from(files).forEach((file) => {
+        const relativePath = ((file as unknown as { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, "/");
+        if (relativePath.includes("/")) {
+          hasFolderStructure = true;
+        }
+        form.append("files", file);
+        form.append("relative_paths", relativePath);
+      });
+
+      if (!hasFolderStructure) {
+        throw new Error("请使用文件夹上传，不要单独选择文件");
+      }
+
+      const resp = await fetch("/api/frame-task/upload", {
+        method: "POST",
+        body: form,
+      });
+
+      const data = (await resp.json()) as { project_path?: string; error?: string; detail?: string; saved_files?: number };
+      if (!resp.ok) {
+        throw new Error(data.detail || data.error || "上传失败");
+      }
+
+      if (typeof data.project_path === "string" && data.project_path) {
+        setUploadPath(data.project_path);
+      }
+
+      window.alert(`上传成功，文件数: ${data.saved_files ?? files.length}`);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const submitTask = async () => {
+    const name = taskName.trim();
+    const projectPath = normalizeProjectPath(uploadPath);
+
+    if (!name || !projectPath) {
+      window.alert("请填写项目名称和文件上传路径");
+      return;
+    }
+
+    window.dispatchEvent(new CustomEvent("frame-preview-clear"));
+
+    setIsSubmitting(true);
+    try {
+      const resp = await fetch("/api/frame-task/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          task_name: name,
+          project_path: projectPath,
+          base_lora: baseLora.trim() || null,
+        }),
+      });
+
+      const data = (await resp.json()) as { task_id?: string; error?: string; detail?: string };
+      if (!resp.ok) {
+        throw new Error(data.detail || data.error || "提交失败");
+      }
+
+      window.alert(`任务已提交，task_id: ${data.task_id ?? "未知"}`);
+
+      if (data.task_id) {
+        const taskId = data.task_id;
+        const poll = async () => {
+          for (let i = 0; i < 180; i += 1) {
+            const statusResp = await fetch(`/api/frame-task/${encodeURIComponent(taskId)}?refresh=1`, {
+              cache: "no-store",
+            });
+            const statusData = (await statusResp.json()) as { status?: { phase?: string } };
+            const phase = statusData.status?.phase;
+            if (phase === "success") return;
+            if (phase === "failed") {
+              return;
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+          }
+        };
+
+        void poll();
+      }
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="fields-grid">
+        <div className="field">
+          <label htmlFor="project-name">项目名称</label>
+          <input id="project-name" className="input" value={taskName} onChange={(e) => setTaskName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="frame-model">角色模型</label>
+          <select
+            id="frame-model"
+            className="select"
+            value={baseLora}
+            onChange={(e) => setBaseLora(e.target.value)}
+            style={{ appearance: "none", paddingRight: 40, backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236982b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center" }}
+          >
+            <option value="">-- 不使用角色模型 --</option>
+            <option value="mofan">mofan</option>
+            <option value="Elder Oak - 场景角色">Elder Oak - 场景角色</option>
+            <option value="Villager C">Villager C</option>
+            <option value="Commander Rex">Commander Rex</option>
+            {roleModelOptions.map((name) => (
+              <option key={`role-model-${name}`} value={name}>{name}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="upload-path">文件上传路径</label>
+        <input
+          id="frame-file-upload"
+          type="file"
+          multiple
+          style={{ display: "none" }}
+          onChange={(e) => {
+            void uploadFolder(e.target.files);
+            e.currentTarget.value = "";
+          }}
+          {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
+        />
+        <div className="row-between" style={{ alignItems: "stretch" }}>
+          <input id="upload-path" className="input" style={{ flex: 1 }} value={uploadPath} onChange={(e) => setUploadPath(e.target.value)} />
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <label htmlFor="frame-file-upload" className="secondary-button">{isUploading ? "上传中..." : "上传文件"}</label>
+          </div>
+        </div>
+      </div>
+
+      <div className="fields-grid compact" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr auto", alignItems: "flex-end" }}>
+        <div className="field">
+          <label htmlFor="episode">剧集</label>
+          <input id="episode" className="input" defaultValue={task?.episode ?? "E01"} />
+        </div>
+        <div className="field">
+          <label htmlFor="scene">场景</label>
+          <input id="scene" className="input" defaultValue={task?.scene ?? "SC_04"} />
+        </div>
+        <div className="field">
+          <label htmlFor="shot">镜头</label>
+          <input id="shot" className="input" defaultValue={task?.shot ?? "SH_012"} />
+        </div>
+        <div className="field">
+          <label htmlFor="layer">图层</label>
+          <input id="layer" className="input" defaultValue={task?.layer ?? "BG_L01"} />
+        </div>
+        <button
+          type="button"
+          className="primary-button"
+          style={{ height: "fit-content", whiteSpace: "nowrap" }}
+          onClick={submitTask}
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? "提交中..." : "开始插帧"}
+        </button>
+      </div>
+    </>
+  );
+}
