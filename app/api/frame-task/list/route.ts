@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { listFrameTaskItems } from "@/lib/frame-task-cache";
+import { listTasks } from "@/lib/server/task-repo";
 
 export const runtime = "nodejs";
 
 export async function GET() {
+  const items = await listTasks({ taskType: "插帧" });
   return NextResponse.json({
-    items: listFrameTaskItems(),
+    items,
   });
 }

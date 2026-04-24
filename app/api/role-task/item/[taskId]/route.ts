@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRoleTaskItem } from "@/lib/role-task-cache";
+import { getTaskById } from "@/lib/server/task-repo";
 
 export const runtime = "nodejs";
 
@@ -18,10 +18,10 @@ export async function GET(_request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "taskId 不能为空" }, { status: 400 });
   }
 
-  const item = getRoleTaskItem(taskId);
-  if (!item) {
+  const task = await getTaskById(taskId);
+  if (!task) {
     return NextResponse.json({ error: "任务不存在" }, { status: 404 });
   }
 
-  return NextResponse.json({ item });
+  return NextResponse.json({ item: task });
 }

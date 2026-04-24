@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { setTaskMeta, setTaskStatusCache, upsertFrameTaskListItem } from "@/lib/frame-task-cache";
-import { listOriginalImages, normalizeTaskStatus, submitPipelineTask } from "@/lib/frame-task-service";
+import { listOriginalImages } from "@/lib/frame-task-service";
+import { getTaskSubmitMode } from "@/lib/server/config";
+import { createTask, markQueued } from "@/lib/server/task-repo";
+import { enqueueTask } from "@/lib/server/task-queue";
+import { getRequestUserId } from "@/lib/server/user-context";
 
 export const runtime = "nodejs";
 
@@ -10,34 +13,8 @@ type SubmitBody = {
   base_lora?: string | null;
 };
 
-function shellEscapeSingleQuoted(input: string) {
-  return `'${input.replace(/'/g, `'"'"'`)}'`;
-}
-
-function toCurlCommand(payload: unknown) {
-  const body = JSON.stringify(payload, null, 0);
-  return `curl -sS -X POST http://localhost:8000/api/v1/tasks/submit -H 'Content-Type: application/json' -d ${shellEscapeSingleQuoted(body)}`;
-}
-
-function toListStatus(phase: string) {
-  if (phase === "success") return "已完成" as const;
-  if (phase === "failed") return "失败" as const;
-  return "训练中" as const;
-}
-
-function formatDateTime(value: Date) {
-  const yyyy = value.getFullYear();
-  const mm = String(value.getMonth() + 1).padStart(2, "0");
-  const dd = String(value.getDate()).padStart(2, "0");
-  const hh = String(value.getHours()).padStart(2, "0");
-  const mi = String(value.getMinutes()).padStart(2, "0");
-  const ss = String(value.getSeconds()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
-}
-
 export async function POST(request: NextRequest) {
   let body: SubmitBody;
-
   try {
     body = (await request.json()) as SubmitBody;
   } catch {
@@ -52,6 +29,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const userId = getRequestUserId(request);
+    const submitMode = getTaskSubmitMode();
     const finalTaskName = taskName.startsWith("一键生成-") ? taskName : `一键生成-${taskName}`;
     const imageResult = await listOriginalImages(projectPath);
 
@@ -59,7 +38,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "original_images 目录下没有可用图片" }, { status: 400 });
     }
 
-    const submitPayload = {
+    const paramsJson = {
       task_type: "pipeline",
       task_name: finalTaskName,
       params: {
@@ -73,52 +52,37 @@ export async function POST(request: NextRequest) {
       priority: 1,
     };
 
-    console.log("[frame-task] submit curl:");
-    console.log(toCurlCommand(submitPayload));
+    const taskId = await createTask({
+      userId,
+      name: finalTaskName,
+      taskType: "插帧",
+      paramsJson,
+      inputPath: imageResult.projectPath,
+    });
 
-    const { upstream, taskId } = await submitPipelineTask(submitPayload);
-    const normalized = normalizeTaskStatus(upstream);
+    if (submitMode === "queue") {
+      await markQueued(taskId);
+      await enqueueTask(taskId, "插帧");
 
-    if (taskId) {
-      const createdAt = formatDateTime(new Date());
-      const trimmedTaskName = taskName;
-      const submittedProjectPath = `/${imageResult.projectPath}`;
-      const trimmedBaseLora = body.base_lora?.trim() || null;
-      setTaskMeta({
-        taskId,
-        taskName: finalTaskName,
-        projectPath: imageResult.projectPath,
-        imagesCount: imageResult.images.length,
-        createdAt: Date.now(),
-      });
-
-      setTaskStatusCache({
-        taskId,
-        updatedAt: Date.now(),
-        normalized,
-        upstream,
-      });
-
-      upsertFrameTaskListItem({
-        id: taskId,
-        name: trimmedTaskName,
-        createdAt,
-        status: toListStatus(normalized.phase),
-        model: trimmedBaseLora || "-",
-        uploadPath: submittedProjectPath,
-        submittedTaskName: trimmedTaskName,
-        submittedBaseLora: trimmedBaseLora,
-        submittedProjectPath,
+      return NextResponse.json({
+        ok: true,
+        task_id: taskId,
+        user_id: userId,
+        mode: "queue",
+        task_type: "插帧",
+        images_count: imageResult.images.length,
+        params_json: paramsJson,
       });
     }
 
     return NextResponse.json({
       ok: true,
       task_id: taskId,
+      user_id: userId,
+      mode: "direct",
+      task_type: "插帧",
       images_count: imageResult.images.length,
-      status: normalized,
-      upstream,
-      submit_payload: submitPayload,
+      params_json: paramsJson,
     });
   } catch (err) {
     return NextResponse.json(

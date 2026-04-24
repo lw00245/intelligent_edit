@@ -2,6 +2,10 @@ import { access, readFile, readdir, stat } from "fs/promises";
 import { basename, extname, join, parse } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveProjectPath } from "@/lib/frame-task-service";
+import { getTaskSubmitMode } from "@/lib/server/config";
+import { getLatestSucceededTaskByInputPath } from "@/lib/server/task-repo";
+import { getRequestUserId } from "@/lib/server/user-context";
+import { chargeOnDownload } from "@/lib/server/wallet-service";
 
 export const runtime = "nodejs";
 
@@ -115,6 +119,29 @@ export async function GET(request: NextRequest) {
 
   try {
     const { absoluteProjectPath } = resolveProjectPath(projectPath);
+    const userId = getRequestUserId(request);
+
+    if (getTaskSubmitMode() === "queue") {
+      const billableTask = await getLatestSucceededTaskByInputPath(userId, projectPath);
+
+      if (!billableTask) {
+        return NextResponse.json({ error: "未找到可扣费的已完成任务" }, { status: 409 });
+      }
+
+      try {
+        await chargeOnDownload({
+          taskId: billableTask.id,
+          userId,
+        });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        if (detail.includes("余额不足")) {
+          return NextResponse.json({ error: "余额不足，请先充值" }, { status: 402 });
+        }
+        return NextResponse.json({ error: "下载扣费失败", detail }, { status: 409 });
+      }
+    }
+
     const originalDir = join(absoluteProjectPath, "original_images");
 
     const found = await findExistingOriginalFile(originalDir, name);

@@ -5,10 +5,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "NEXT_DISABLE_TURBOPACK=1 next build",
-    "start": "next start"
+    "start": "next start",
+    "worker:task": "tsx lib/server/worker/task-worker.ts",
+    "db:init:hint": "echo \"psql $POSTGRES_URL -f db/sql/v1_init.sql\""
   },
   "dependencies": {
+    "bullmq": "^5.76.0",
+    "ioredis": "^5.10.1",
     "next": "^16.2.3",
+    "pg": "^8.20.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "sharp": "^0.34.5",
@@ -16,8 +21,10 @@
   },
   "devDependencies": {
     "@types/node": "22.15.21",
+    "@types/pg": "^8.20.0",
     "@types/react": "19.1.2",
     "@types/react-dom": "19.1.2",
+    "tsx": "^4.21.0",
     "typescript": "5.8.3"
   }
 }

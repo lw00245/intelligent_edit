@@ -1,3 +1,7 @@
 node_modules
 .next
 dev.log
+.env.local
+*.log
+tsc_output.txt
+tsc_full_output.txt

@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
-import { fetchTaskStatus, normalizeTaskStatus } from "@/lib/frame-task-service";
-import { getRoleTaskItem, upsertRoleTaskListItem } from "@/lib/role-task-cache";
+import { NextRequest, NextResponse } from "next/server";
+import { fetchPythonTaskStatus } from "@/lib/server/task-service";
+import { getTaskById } from "@/lib/server/task-repo";
 
 export const runtime = "nodejs";
 
@@ -13,46 +13,36 @@ async function resolveTaskId(params: Ctx["params"]) {
   return raw.taskId;
 }
 
-function toListStatus(phase: string) {
-  if (phase === "success") return "已完成" as const;
-  if (phase === "failed") return "失败" as const;
-  return "训练中" as const;
+function fromDbStatus(status: string) {
+  if (status === "succeeded") {
+    return { phase: "success", label: "已完成", isFinal: true, progress: 100, message: null };
+  }
+  if (status === "failed") {
+    return { phase: "failed", label: "失败", isFinal: true, progress: null, message: null };
+  }
+  if (status === "running") {
+    return { phase: "running", label: "执行中", isFinal: false, progress: null, message: null };
+  }
+  return { phase: "pending", label: "等待中", isFinal: false, progress: null, message: null };
 }
 
-export async function POST(_request: Request, ctx: Ctx) {
+export async function GET(request: NextRequest, ctx: Ctx) {
   const taskId = (await resolveTaskId(ctx.params)).trim();
   if (!taskId) {
     return NextResponse.json({ error: "taskId 不能为空" }, { status: 400 });
   }
 
-  const existing = getRoleTaskItem(taskId);
-  if (!existing) {
+  const dbTask = await getTaskById(taskId);
+  if (!dbTask) {
     return NextResponse.json({ error: "任务不存在" }, { status: 404 });
   }
 
-  try {
-    const upstream = await fetchTaskStatus(taskId);
-    const normalized = normalizeTaskStatus(upstream);
-    const nextItem = {
-      ...existing,
-      status: toListStatus(normalized.phase),
-    };
+  const normalized = fromDbStatus(dbTask.status);
 
-    upsertRoleTaskListItem(nextItem);
-
-    return NextResponse.json({
-      ok: true,
-      item: nextItem,
-      status: normalized,
-      upstream,
-    });
-  } catch (err) {
-    return NextResponse.json(
-      {
-        error: "刷新任务状态失败",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({
+    task_id: taskId,
+    source: "db",
+    status: normalized,
+    task: dbTask,
+  });
 }

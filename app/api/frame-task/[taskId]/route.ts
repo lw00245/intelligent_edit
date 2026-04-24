@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchTaskStatus, normalizeTaskStatus } from "@/lib/frame-task-service";
-import { getTaskMeta, getTaskStatusCache, isCacheFresh, setTaskStatusCache, updateFrameTaskListStatus } from "@/lib/frame-task-cache";
+import { fetchPythonTaskStatus } from "@/lib/server/task-service";
+import { getTaskById } from "@/lib/server/task-repo";
 
 export const runtime = "nodejs";
-
-const CACHE_TTL_MS = 4000;
-
-function toListStatus(phase: string) {
-  if (phase === "success") return "已完成" as const;
-  if (phase === "failed") return "失败" as const;
-  return "训练中" as const;
-}
 
 type Ctx = {
   params: Promise<{ taskId: string }> | { taskId: string };
@@ -21,67 +13,36 @@ async function resolveTaskId(params: Ctx["params"]) {
   return raw.taskId;
 }
 
+function fromDbStatus(status: string) {
+  if (status === "succeeded") {
+    return { phase: "success", label: "已完成", isFinal: true, progress: 100, message: null };
+  }
+  if (status === "failed") {
+    return { phase: "failed", label: "失败", isFinal: true, progress: null, message: null };
+  }
+  if (status === "running") {
+    return { phase: "running", label: "执行中", isFinal: false, progress: null, message: null };
+  }
+  return { phase: "pending", label: "等待中", isFinal: false, progress: null, message: null };
+}
+
 export async function GET(request: NextRequest, ctx: Ctx) {
   const taskId = (await resolveTaskId(ctx.params)).trim();
   if (!taskId) {
     return NextResponse.json({ error: "taskId 不能为空" }, { status: 400 });
   }
 
-  const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
-  const cached = getTaskStatusCache(taskId);
-
-  if (cached && !forceRefresh && isCacheFresh(cached.updatedAt, CACHE_TTL_MS)) {
-    return NextResponse.json({
-      task_id: taskId,
-      source: "memory-cache",
-      updated_at: cached.updatedAt,
-      status: cached.normalized,
-      meta: getTaskMeta(taskId),
-      upstream: cached.upstream,
-    });
+  const dbTask = await getTaskById(taskId);
+  if (!dbTask) {
+    return NextResponse.json({ error: "任务不存在" }, { status: 404 });
   }
 
-  try {
-    const upstream = await fetchTaskStatus(taskId);
-    const normalized = normalizeTaskStatus(upstream);
-    const updatedAt = Date.now();
+  const normalized = fromDbStatus(dbTask.status);
 
-    setTaskStatusCache({
-      taskId,
-      updatedAt,
-      normalized,
-      upstream,
-    });
-    updateFrameTaskListStatus(taskId, toListStatus(normalized.phase));
-
-    return NextResponse.json({
-      task_id: taskId,
-      source: "upstream",
-      updated_at: updatedAt,
-      status: normalized,
-      meta: getTaskMeta(taskId),
-      upstream,
-    });
-  } catch (err) {
-    if (cached) {
-      return NextResponse.json({
-        task_id: taskId,
-        source: "memory-cache-fallback",
-        updated_at: cached.updatedAt,
-        status: cached.normalized,
-        meta: getTaskMeta(taskId),
-        upstream: cached.upstream,
-        stale: true,
-        warning: err instanceof Error ? err.message : String(err),
-      });
-    }
-
-    return NextResponse.json(
-      {
-        error: "查询任务状态失败",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 502 }
-    );
-  }
+  return NextResponse.json({
+    task_id: taskId,
+    source: "db",
+    status: normalized,
+    task: dbTask,
+  });
 }

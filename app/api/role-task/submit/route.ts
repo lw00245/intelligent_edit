@@ -1,27 +1,13 @@
 import { access } from "fs/promises";
 import { join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
-import { normalizeTaskStatus, submitPipelineTask } from "@/lib/frame-task-service";
-import { upsertRoleTaskListItem } from "@/lib/role-task-cache";
+import { getTaskSubmitMode } from "@/lib/server/config";
+import { createTask, markQueued } from "@/lib/server/task-repo";
+import { enqueueTask } from "@/lib/server/task-queue";
+import { getRequestUserId } from "@/lib/server/user-context";
 import { getRoleCardDatasetRoot, getRoleModelOutputRoot } from "@/lib/project-paths";
 
 export const runtime = "nodejs";
-
-const toListStatus = (phase: string) => {
-  if (phase === "success") return "已完成" as const;
-  if (phase === "failed") return "失败" as const;
-  return "训练中" as const;
-};
-
-const formatDateTime = (value: Date) => {
-  const yyyy = value.getFullYear();
-  const mm = String(value.getMonth() + 1).padStart(2, "0");
-  const dd = String(value.getDate()).padStart(2, "0");
-  const hh = String(value.getHours()).padStart(2, "0");
-  const mi = String(value.getMinutes()).padStart(2, "0");
-  const ss = String(value.getSeconds()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
-};
 
 type SubmitBody = {
   task_name?: string;
@@ -62,7 +48,6 @@ async function findMetaJsonPath(datasetRoot: string) {
 
 export async function POST(request: NextRequest) {
   let body: SubmitBody;
-
   try {
     body = (await request.json()) as SubmitBody;
   } catch {
@@ -71,19 +56,23 @@ export async function POST(request: NextRequest) {
 
   const taskName = body.task_name?.trim();
   const datasetPath = body.dataset_path?.trim();
-  const maxTrainSteps = Number.isFinite(body.max_train_steps) ? Math.max(1, Math.floor(Number(body.max_train_steps))) : 1;
+  const maxTrainSteps = Number.isFinite(body.max_train_steps)
+    ? Math.max(1, Math.floor(Number(body.max_train_steps)))
+    : 1;
 
   if (!taskName || !datasetPath) {
     return NextResponse.json({ error: "task_name 和 dataset_path 必填" }, { status: 400 });
   }
 
   try {
+    const userId = getRequestUserId(request);
+    const submitMode = getTaskSubmitMode();
     const datasetName = parseDatasetName(datasetPath);
     const trainDataDir = normalize(join(getRoleCardDatasetRoot(), datasetName));
     const trainDataMeta = await findMetaJsonPath(trainDataDir);
     const outputDir = normalize(join(getRoleModelOutputRoot(), sanitizeSegment(taskName)));
 
-    const submitPayload = {
+    const paramsJson = {
       task_type: "anisora",
       task_name: taskName,
       params: {
@@ -95,29 +84,36 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    const { upstream, taskId } = await submitPipelineTask(submitPayload);
-    const normalized = normalizeTaskStatus(upstream);
-    const finalTaskId = taskId || `role-${Date.now()}`;
-
-    upsertRoleTaskListItem({
-      id: finalTaskId,
+    const taskId = await createTask({
+      userId,
       name: taskName,
-      createdAt: formatDateTime(new Date()),
-      status: toListStatus(normalized.phase),
-      engine: "anisora/train",
-      datasetPath,
-      submittedTaskName: taskName,
-      submittedDatasetPath: datasetPath,
-      submittedMaxTrainSteps: maxTrainSteps,
-      submittedOutputDir: outputDir,
+      taskType: "角色卡",
+      paramsJson,
+      inputPath: datasetPath,
+      outputPath: outputDir,
     });
+
+    if (submitMode === "queue") {
+      await markQueued(taskId);
+      await enqueueTask(taskId, "角色卡");
+
+      return NextResponse.json({
+        ok: true,
+        task_id: taskId,
+        user_id: userId,
+        mode: "queue",
+        task_type: "角色卡",
+        params_json: paramsJson,
+      });
+    }
 
     return NextResponse.json({
       ok: true,
-      task_id: finalTaskId,
-      status: normalized,
-      submit_payload: submitPayload,
-      upstream,
+      task_id: taskId,
+      user_id: userId,
+      mode: "direct",
+      task_type: "角色卡",
+      params_json: paramsJson,
     });
   } catch (err) {
     return NextResponse.json(
