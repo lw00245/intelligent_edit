@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { readdir, stat } from "fs/promises";
 import { join, normalize } from "path";
 import { getLatestRoleDatasetPath } from "@/lib/role-task-cache";
-import { getRoleCardDatasetRoot } from "@/lib/project-paths";
+import { getRoleCardDatasetRoot, getTestDataOssRoot } from "@/lib/project-paths";
 
 const IMAGE_NAME_RE = /\.(png|jpg|jpeg|bmp|webp)$/i;
 
@@ -47,7 +47,22 @@ async function findTrainDir(datasetAbsPath: string) {
   return null;
 }
 
-async function resolveDatasetAbsPath() {
+function resolveDatasetFromParam(datasetPathParam: string): string | null {
+  const normalized = datasetPathParam.replace(/\\/g, "/").replace(/^\/+/, "").trim();
+  const prefix = "OSS/Datasets/";
+  if (!normalized.startsWith(prefix)) {
+    return null;
+  }
+  const rest = normalized.slice(prefix.length).split("/").filter(Boolean)[0];
+  if (!rest) return null;
+  return normalize(join(getTestDataOssRoot(), "Datasets", "role_card", rest));
+}
+
+async function resolveDatasetAbsPath(datasetPathParam?: string) {
+  if (datasetPathParam) {
+    return resolveDatasetFromParam(datasetPathParam);
+  }
+
   const cached = getLatestRoleDatasetPath();
   if (cached) {
     return cached;
@@ -89,9 +104,10 @@ async function resolveDatasetAbsPath() {
   return pickedPath;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const datasetAbsPath = await resolveDatasetAbsPath();
+    const datasetParam = request.nextUrl.searchParams.get("dataset") ?? undefined;
+    const datasetAbsPath = await resolveDatasetAbsPath(datasetParam);
     if (!datasetAbsPath) {
       return NextResponse.json({ images: [], message: "没有预览文件" });
     }

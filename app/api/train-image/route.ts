@@ -3,7 +3,7 @@ import { readFile, readdir, stat } from "fs/promises";
 import { join, normalize } from "path";
 import sharp from "sharp";
 import { getLatestRoleDatasetPath } from "@/lib/role-task-cache";
-import { getRoleCardDatasetRoot } from "@/lib/project-paths";
+import { getRoleCardDatasetRoot, getTestDataOssRoot } from "@/lib/project-paths";
 
 async function findTrainDir(datasetAbsPath: string) {
   const directTrain = join(datasetAbsPath, "train");
@@ -46,7 +46,22 @@ async function findTrainDir(datasetAbsPath: string) {
   return null;
 }
 
-async function resolveDatasetAbsPath() {
+function resolveDatasetFromParam(datasetPathParam: string): string | null {
+  const normalized = datasetPathParam.replace(/\\/g, "/").replace(/^\/+/, "").trim();
+  const prefix = "OSS/Datasets/";
+  if (!normalized.startsWith(prefix)) {
+    return null;
+  }
+  const rest = normalized.slice(prefix.length).split("/").filter(Boolean)[0];
+  if (!rest) return null;
+  return normalize(join(getTestDataOssRoot(), "Datasets", "role_card", rest));
+}
+
+async function resolveDatasetAbsPath(datasetPathParam?: string) {
+  if (datasetPathParam) {
+    return resolveDatasetFromParam(datasetPathParam);
+  }
+
   const cached = getLatestRoleDatasetPath();
   if (cached) {
     return cached;
@@ -94,8 +109,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "invalid name" }, { status: 400 });
   }
 
+  const datasetParam = request.nextUrl.searchParams.get("dataset") ?? undefined;
+
   try {
-    const datasetAbsPath = await resolveDatasetAbsPath();
+    const datasetAbsPath = await resolveDatasetAbsPath(datasetParam);
     if (!datasetAbsPath) {
       return NextResponse.json({ error: "not found" }, { status: 404 });
     }

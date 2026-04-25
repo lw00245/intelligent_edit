@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTaskById } from "@/lib/server/task-repo";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { getRoleTask } from "@/lib/mock-data";
 import { TrainDataPreview } from "@/components/train-image-viewer";
@@ -14,6 +15,12 @@ export default async function RoleTrainPage({ searchParams }: RoleTrainPageProps
   const taskId = typeof params.task === "string" ? params.task : undefined;
   const task = getRoleTask(taskId);
   const isHistoryMode = Boolean(taskId);
+
+  let historyDatasetPath: string | undefined;
+  if (isHistoryMode && taskId) {
+    const dbTask = await getTaskById(taskId);
+    historyDatasetPath = dbTask?.input_path ?? undefined;
+  }
 
   return (
     <DashboardShell
@@ -51,7 +58,7 @@ export default async function RoleTrainPage({ searchParams }: RoleTrainPageProps
           <RolePreviewRefreshButton />
         </div>
 
-        <TrainDataPreview />
+        <TrainDataPreview datasetPath={historyDatasetPath} />
       </section>
     </DashboardShell>
   );

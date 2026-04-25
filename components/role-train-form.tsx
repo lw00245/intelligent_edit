@@ -75,6 +75,7 @@ export function RoleTrainForm({ task, taskId }: { task: RoleTask | null; taskId?
 
       if (typeof data.dataset_path === "string" && data.dataset_path) {
         setDatasetPath(data.dataset_path);
+        window.dispatchEvent(new CustomEvent("role-dataset-uploaded", { detail: data.dataset_path }));
       }
 
       window.alert(`上传成功，文件数: ${data.saved_files ?? files.length}`);

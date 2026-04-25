@@ -155,31 +155,69 @@ export function ImageViewer({
   );
 }
 
-export function TrainDataPreview() {
+export function TrainDataPreview({ datasetPath }: { datasetPath?: string }) {
   const [images, setImages] = useState<TrainImage[]>([]);
   const [viewerIdx, setViewerIdx] = useState<number | null>(null);
+  const [currentDataset, setCurrentDataset] = useState(datasetPath);
+
+  const loadPreview = (dsPath: string) => {
+    const qs = `?dataset=${encodeURIComponent(dsPath)}`;
+    fetch(`/api/train-images${qs}`)
+      .then((r) => r.json())
+      .then((data) => {
+        const names = Array.isArray(data.images) ? data.images : [];
+        const datasetQs = `&dataset=${encodeURIComponent(dsPath)}`;
+        setImages(names.map((name: string) => ({ name, url: `/api/train-image?name=${encodeURIComponent(name)}${datasetQs}` })));
+      })
+      .catch(() => {
+        setImages([]);
+      });
+  };
+
+  function getDatasetFromForm(): string | null {
+    const el = document.getElementById("role-path") as HTMLInputElement | null;
+    const val = el?.value?.trim();
+    if (val && val !== "/OSS/Datasets/") {
+      return val;
+    }
+    return null;
+  }
+
+  function resolveAndLoad() {
+    const ds = currentDataset || getDatasetFromForm();
+    if (ds) {
+      setCurrentDataset(ds);
+      loadPreview(ds);
+    } else {
+      setImages([]);
+    }
+  }
 
   useEffect(() => {
-    const loadPreview = () => {
-      fetch("/api/train-images")
-        .then((r) => r.json())
-        .then((data) => {
-          const names = Array.isArray(data.images) ? data.images : [];
-          setImages(names.map((name: string) => ({ name, url: `/api/train-image?name=${encodeURIComponent(name)}` })));
-        })
-        .catch(() => {
-          setImages([]);
-        });
-    };
+    if (datasetPath) {
+      setCurrentDataset(datasetPath);
+    }
+  }, [datasetPath]);
 
-    const refreshHandler = () => {
-      loadPreview();
+  useEffect(() => {
+    const refreshHandler = () => resolveAndLoad();
+
+    const uploadHandler = (e: Event) => {
+      const dsPath = (e as CustomEvent<string>).detail;
+      if (typeof dsPath === "string" && dsPath) {
+        setCurrentDataset(dsPath);
+        loadPreview(dsPath);
+      }
     };
 
     window.addEventListener("role-preview-refresh", refreshHandler as EventListener);
+    window.addEventListener("role-dataset-uploaded", uploadHandler as EventListener);
+
+    resolveAndLoad();
 
     return () => {
       window.removeEventListener("role-preview-refresh", refreshHandler as EventListener);
+      window.removeEventListener("role-dataset-uploaded", uploadHandler as EventListener);
     };
   }, []);
 

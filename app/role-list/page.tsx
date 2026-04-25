@@ -18,11 +18,26 @@ export default function RoleListPage() {
   const [runtimeTasks, setRuntimeTasks] = useState<RuntimeRoleTask[]>([]);
   const [refreshingTaskId, setRefreshingTaskId] = useState<string | null>(null);
 
+  const mapStatus = (dbStatus: string): RuntimeRoleTask["status"] => {
+    if (dbStatus === "succeeded") return "已完成";
+    if (dbStatus === "running" || dbStatus === "queued") return "训练中";
+    if (dbStatus === "failed") return "失败";
+    return "训练中";
+  };
+
   useEffect(() => {
     fetch("/api/role-task/list", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
-        const items = Array.isArray(data.items) ? (data.items as RuntimeRoleTask[]) : [];
+        const raw = Array.isArray(data.items) ? data.items : [];
+        const items: RuntimeRoleTask[] = raw.map((t: Record<string, unknown>) => ({
+          id: t.id as string,
+          name: (t.name as string) ?? "",
+          createdAt: t.created_at ?? t.createdAt ?? "",
+          status: mapStatus((t.status as string) ?? "pending"),
+          engine: "",
+          datasetPath: (t.input_path as string) ?? "",
+        }));
         setRuntimeTasks(items);
       })
       .catch(() => {
@@ -37,15 +52,17 @@ export default function RoleListPage() {
 
     setRefreshingTaskId(taskId);
     try {
-      const resp = await fetch(`/api/role-task/${encodeURIComponent(taskId)}`, {
-        method: "POST",
+      const resp = await fetch(`/api/role-task/item/${encodeURIComponent(taskId)}`, {
+        cache: "no-store",
       });
-      const data = (await resp.json()) as { item?: RuntimeRoleTask; error?: string; detail?: string };
+      const data = (await resp.json()) as { item?: { id: string; status: string }; error?: string };
       if (!resp.ok || !data.item) {
-        throw new Error(data.detail || data.error || "更新状态失败");
+        throw new Error(data.error || "更新状态失败");
       }
 
-      setRuntimeTasks((prev) => prev.map((item) => (item.id === taskId ? { ...item, status: data.item!.status } : item)));
+      setRuntimeTasks((prev) =>
+        prev.map((item) => (item.id === taskId ? { ...item, status: mapStatus(data.item!.status) } : item))
+      );
     } catch (err) {
       window.alert(err instanceof Error ? err.message : String(err));
     } finally {

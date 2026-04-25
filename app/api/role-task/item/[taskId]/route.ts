@@ -23,5 +23,12 @@ export async function GET(_request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "任务不存在" }, { status: 404 });
   }
 
-  return NextResponse.json({ item: task });
+  const item = {
+    id: task.id,
+    submittedTaskName: task.name,
+    submittedDatasetPath: task.input_path,
+    status: task.status,
+  };
+
+  return NextResponse.json({ item });
 }
