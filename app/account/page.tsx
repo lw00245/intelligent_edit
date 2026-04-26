@@ -21,16 +21,31 @@ type SummaryResp = {
   detail?: string;
 };
 
+type UserInfo = {
+  user_id: number;
+  username: string;
+  created_at: string | null;
+  task_stats: {
+    total: number;
+    running: number;
+    succeeded: number;
+    failed: number;
+  };
+};
+
 function toInt(value: unknown, fallback = 0) {
   const n = Number(value);
-  if (!Number.isFinite(n)) {
-    return fallback;
-  }
+  if (!Number.isFinite(n)) return fallback;
   return Math.round(n);
 }
 
+function formatDate(iso: string | null) {
+  if (!iso) return "-";
+  return new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
 export default function AccountPage() {
-  const [userId] = useState(1);
+  const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [balance, setBalance] = useState(0);
   const [totalRecharged, setTotalRecharged] = useState(0);
   const [totalConsumed, setTotalConsumed] = useState(0);
@@ -39,10 +54,20 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("准备就绪");
 
+  async function loadUserInfo() {
+    try {
+      const resp = await fetch("/api/auth/me", { cache: "no-store" });
+      const data = await resp.json() as UserInfo;
+      setUserInfo(data);
+    } catch {
+      // silent
+    }
+  }
+
   async function loadSummary() {
     setLoading(true);
     try {
-      const resp = await fetch(`/api/wallet/summary?user_id=${userId}`, { cache: "no-store" });
+      const resp = await fetch("/api/wallet/summary", { cache: "no-store" });
       const data = (await resp.json()) as SummaryResp;
       if (!resp.ok || data.error) {
         throw new Error(data.detail || data.error || "查询账户汇总失败");
@@ -51,6 +76,7 @@ export default function AccountPage() {
       setTotalRecharged(toInt(data.total_recharged_credits, 0));
       setTotalConsumed(toInt(data.total_consumed_credits, 0));
       setConsumeHistory(Array.isArray(data.consume_history) ? data.consume_history : []);
+      setMessage("准备就绪");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
@@ -64,9 +90,8 @@ export default function AccountPage() {
       setMessage("充值数量必须大于 0");
       return;
     }
-
     try {
-      const resp = await fetch(`/api/wallet/recharge?user_id=${userId}`, {
+      const resp = await fetch("/api/wallet/recharge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credits }),
@@ -83,14 +108,17 @@ export default function AccountPage() {
   }
 
   useEffect(() => {
+    void loadUserInfo();
     void loadSummary();
   }, []);
+
+  const ts = userInfo?.task_stats;
 
   return (
     <DashboardShell
       active="account"
       title="账户管理"
-      subtitle="账户页已联动后端：仅展示充值数量、当前余额和历史消费记录。"
+      subtitle="账户概览、充值与消费记录"
     >
       <section className="panel panel-grid">
         <div>
@@ -100,14 +128,33 @@ export default function AccountPage() {
 
         <div className="fields-grid">
           <div className="inline-note">
-            <p className="eyebrow">用户ID</p>
-            <p style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 800 }}>{userId}</p>
-            <p className="supporting-text" style={{ marginTop: 8 }}>{loading ? "数据加载中..." : message}</p>
+            <p className="eyebrow">用户名</p>
+            <p style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 800 }}>{userInfo?.username ?? "..."}</p>
+            <p className="supporting-text" style={{ marginTop: 8 }}>注册时间：{userInfo ? formatDate(userInfo.created_at) : "..."}</p>
           </div>
           <div className="inline-note">
             <p className="eyebrow">余额点数</p>
             <p style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 800 }}>{balance}</p>
-            <p className="supporting-text" style={{ marginTop: 8 }}>当前可用余额</p>
+            <p className="supporting-text" style={{ marginTop: 8 }}>{loading ? "数据加载中..." : message}</p>
+          </div>
+        </div>
+
+        <div className="fields-grid" style={{ marginTop: 8 }}>
+          <div className="inline-note" style={{ padding: 18, borderRadius: 16, border: "1px solid rgba(15,23,42,0.08)", background: "rgba(99,102,241,0.06)" }}>
+            <p className="eyebrow">总任务数</p>
+            <p style={{ margin: "12px 0 0", fontSize: 28, fontWeight: 800 }}>{ts?.total ?? 0}</p>
+          </div>
+          <div className="inline-note" style={{ padding: 18, borderRadius: 16, border: "1px solid rgba(15,23,42,0.08)", background: "rgba(59,130,246,0.06)" }}>
+            <p className="eyebrow">运行中</p>
+            <p style={{ margin: "12px 0 0", fontSize: 28, fontWeight: 800 }}>{ts?.running ?? 0}</p>
+          </div>
+          <div className="inline-note" style={{ padding: 18, borderRadius: 16, border: "1px solid rgba(15,23,42,0.08)", background: "rgba(16,185,129,0.06)" }}>
+            <p className="eyebrow">已完成</p>
+            <p style={{ margin: "12px 0 0", fontSize: 28, fontWeight: 800 }}>{ts?.succeeded ?? 0}</p>
+          </div>
+          <div className="inline-note" style={{ padding: 18, borderRadius: 16, border: "1px solid rgba(15,23,42,0.08)", background: "rgba(239,68,68,0.06)" }}>
+            <p className="eyebrow">失败</p>
+            <p style={{ margin: "12px 0 0", fontSize: 28, fontWeight: 800 }}>{ts?.failed ?? 0}</p>
           </div>
         </div>
       </section>

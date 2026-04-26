@@ -7,6 +7,9 @@ const projectRoot = path.dirname(configFile);
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    proxyClientMaxBodySize: "100mb",
+  },
   turbopack: {
     root: projectRoot,
   },

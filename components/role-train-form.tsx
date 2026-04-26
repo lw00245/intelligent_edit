@@ -107,7 +107,13 @@ export function RoleTrainForm({ task, taskId }: { task: RoleTask | null; taskId?
         }),
       });
 
-      const data = (await resp.json()) as { task_id?: string; error?: string; detail?: string };
+      const rawText = await resp.text();
+      let data: { task_id?: string; error?: string; detail?: string } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as { task_id?: string; error?: string; detail?: string }) : {};
+      } catch {
+        data = { detail: rawText || `HTTP ${resp.status}` };
+      }
       if (!resp.ok) {
         throw new Error(data.detail || data.error || "提交失败");
       }

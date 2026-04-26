@@ -46,6 +46,22 @@ async function findMetaJsonPath(datasetRoot: string) {
   }
 }
 
+async function validateDatasetRoot(datasetRoot: string) {
+  try {
+    await access(datasetRoot);
+  } catch {
+    throw new Error(`dataset_path 对应目录不存在: ${datasetRoot}`);
+  }
+}
+
+async function validateMetaJsonPath(metaPath: string) {
+  try {
+    await access(metaPath);
+  } catch {
+    throw new Error(`数据集缺少 meta.json: ${metaPath}`);
+  }
+}
+
 export async function POST(request: NextRequest) {
   let body: SubmitBody;
   try {
@@ -69,7 +85,9 @@ export async function POST(request: NextRequest) {
     const submitMode = getTaskSubmitMode();
     const datasetName = parseDatasetName(datasetPath);
     const trainDataDir = normalize(join(getRoleCardDatasetRoot(), datasetName));
+    await validateDatasetRoot(trainDataDir);
     const trainDataMeta = await findMetaJsonPath(trainDataDir);
+    await validateMetaJsonPath(trainDataMeta);
     const outputDir = normalize(join(getRoleModelOutputRoot(), sanitizeSegment(taskName)));
 
     const paramsJson = {
@@ -116,10 +134,21 @@ export async function POST(request: NextRequest) {
       params_json: paramsJson,
     });
   } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    if (detail.includes("dataset_path 对应目录不存在") || detail.includes("数据集缺少 meta.json")) {
+      return NextResponse.json(
+        {
+          error: "数据集校验失败",
+          detail,
+        },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json(
       {
         error: "提交角色训练任务失败",
-        detail: err instanceof Error ? err.message : String(err),
+        detail,
       },
       { status: 500 }
     );

@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { LogoutButton } from "@/components/logout-button";
 
 type DashboardShellProps = {
   active: "role" | "frame" | "account";
@@ -28,7 +31,7 @@ const navItems = [
   },
 ] as const;
 
-function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" | "logout" }) {
+function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" }) {
   if (kind === "role") {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -46,25 +49,26 @@ function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" | "logout" }
     );
   }
 
-  if (kind === "account") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-        <path d="M6.5 19a5.5 5.5 0 0 1 11 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    );
-  }
-
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M10 7 5 12l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M6 12h9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M14 5.5h2.5A1.5 1.5 0 0 1 18 7v10a1.5 1.5 0 0 1-1.5 1.5H14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M6.5 19a5.5 5.5 0 0 1 11 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }
 
 export function DashboardShell({ active, title, subtitle, action, children }: DashboardShellProps) {
+  const [username, setUsername] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { username?: string }) => {
+        if (d.username) setUsername(d.username);
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <div className="page-shell dashboard">
       <aside className="sidebar">
@@ -102,6 +106,15 @@ export function DashboardShell({ active, title, subtitle, action, children }: Da
         </nav>
 
         <div className="sidebar-bottom">
+          {username && (
+            <div style={{ padding: "12px 16px", fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <circle cx="12" cy="8.5" r="3.5" />
+                <path d="M6.5 19a5.5 5.5 0 0 1 11 0" strokeLinecap="round" />
+              </svg>
+              {username}
+            </div>
+          )}
           <div className="sidebar-utility-nav">
             <Link href="/account" className={`nav-link utility-link ${active === "account" ? "active" : ""}`}>
               <span className="nav-link-row">
@@ -114,17 +127,7 @@ export function DashboardShell({ active, title, subtitle, action, children }: Da
                 </span>
               </span>
             </Link>
-            <Link href="/login" className="nav-link utility-link utility-link-danger">
-              <span className="nav-link-row">
-                <span className="nav-icon" aria-hidden="true">
-                  <SidebarIcon kind="logout" />
-                </span>
-                <span>
-                  <span className="nav-title">退出登录</span>
-                  <span className="nav-caption">返回登录页</span>
-                </span>
-              </span>
-            </Link>
+            <LogoutButton />
           </div>
         </div>
       </aside>

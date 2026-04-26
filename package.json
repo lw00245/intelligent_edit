@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:webpack": "NEXT_DISABLE_TURBOPACK=1 next dev",
     "build": "NEXT_DISABLE_TURBOPACK=1 next build",
     "start": "next start",
     "worker:task": "tsx lib/server/worker/task-worker.ts",
