@@ -17,6 +17,26 @@ type RuntimeFrameTask = {
   submittedProjectPath: string;
 };
 
+function displayTaskName(name: string) {
+  return name.replace(/^一键生成-/, "");
+}
+
+function mapStatus(dbStatus: string): RuntimeFrameTask["status"] {
+  if (dbStatus === "succeeded") return "已完成";
+  if (dbStatus === "running" || dbStatus === "queued" || dbStatus === "pending") return "训练中";
+  if (dbStatus === "failed") return "失败";
+  return "训练中";
+}
+
+function formatCreatedAt(value: string) {
+  const v = (value || "").trim();
+  if (!v) return "-";
+  if (v.includes("T")) {
+    return v.replace("T", " ").replace(/\.\d+Z?$/, "").replace(/Z$/, "");
+  }
+  return v;
+}
+
 export default function FrameListPage() {
   const [runtimeTasks, setRuntimeTasks] = useState<RuntimeFrameTask[]>([]);
 
@@ -24,7 +44,22 @@ export default function FrameListPage() {
     fetch("/api/frame-task/list", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
-        const items = Array.isArray(data.items) ? (data.items as RuntimeFrameTask[]) : [];
+        const raw = Array.isArray(data.items) ? data.items : [];
+        const items: RuntimeFrameTask[] = raw.map((t: Record<string, unknown>) => {
+          const params = (t.params_json as { params?: { base_lora?: string | null } } | null)?.params;
+          const model = typeof params?.base_lora === "string" ? params.base_lora : "";
+          return {
+            id: String(t.id ?? ""),
+            name: String(t.name ?? ""),
+            createdAt: String(t.created_at ?? t.createdAt ?? ""),
+            status: mapStatus(String(t.status ?? "pending")),
+            model,
+            uploadPath: String(t.input_path ?? ""),
+            submittedTaskName: String(t.name ?? ""),
+            submittedBaseLora: model || null,
+            submittedProjectPath: String(t.input_path ?? ""),
+          };
+        });
         setRuntimeTasks(items);
       })
       .catch(() => {
@@ -84,10 +119,10 @@ export default function FrameListPage() {
           {tasksToRender.map((task) => (
             <div key={task.id} className="table-row" style={{ gridTemplateColumns: "1.4fr 0.9fr 0.7fr 0.8fr" }}>
               <div className="stack">
-                <strong>{task.name}</strong>
+                <strong>{displayTaskName(task.name)}</strong>
                 <span className="muted">模型 {task.model}</span>
               </div>
-              <div>{task.createdAt}</div>
+              <div>{formatCreatedAt(task.createdAt)}</div>
               <div>
                 <span className={`badge ${statusClassName(task.status)}`}>{task.status}</span>
               </div>

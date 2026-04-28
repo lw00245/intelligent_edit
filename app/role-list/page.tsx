@@ -14,6 +14,21 @@ type RuntimeRoleTask = {
   datasetPath: string;
 };
 
+function formatTrainingDate(value: string) {
+  const v = (value || "").trim();
+  if (!v) {
+    return "-";
+  }
+
+  // Convert ISO-like timestamp to a cleaner table label.
+  if (v.includes("T")) {
+    const compact = v.replace("T", " ").replace(/\.\d+Z?$/, "").replace(/Z$/, "");
+    return compact;
+  }
+
+  return v;
+}
+
 export default function RoleListPage() {
   const [runtimeTasks, setRuntimeTasks] = useState<RuntimeRoleTask[]>([]);
   const [refreshingTaskId, setRefreshingTaskId] = useState<string | null>(null);
@@ -124,7 +139,7 @@ export default function RoleListPage() {
                 <strong>{task.name}</strong>
                 <span className="muted">{task.engine}</span>
               </div>
-              <div>{task.createdAt}</div>
+              <div>{formatTrainingDate(task.createdAt)}</div>
               <div>
                 <span className={`badge ${statusClassName(task.status)}`}>{task.status}</span>
               </div>

@@ -7,11 +7,39 @@ function normalizeProjectPath(v: string) {
   return v.replace(/^\/+/, "").trim();
 }
 
+function extractFolderName(pathLike: string) {
+  const normalized = normalizeProjectPath(pathLike).replace(/\\/g, "/");
+  if (!normalized) {
+    return "";
+  }
+  const parts = normalized.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? "";
+}
+
+function toProjectPath(pathOrFolder: string) {
+  const normalized = normalizeProjectPath(pathOrFolder);
+  if (!normalized) {
+    return "";
+  }
+  if (normalized.startsWith("OSS/test_data/Projects/")) {
+    return `/${normalized}`;
+  }
+  if (normalized.includes("/")) {
+    return `/${normalized}`;
+  }
+  return `/OSS/test_data/Projects/${normalized}`;
+}
+
+function stripTaskPrefix(name: string) {
+  return name.replace(/^一键生成-/, "");
+}
+
 type RuntimeFrameTaskItem = {
   id: string;
   submittedTaskName: string;
   submittedBaseLora: string | null;
   submittedProjectPath: string;
+  status?: string;
 };
 
 type RuntimeRoleTaskItem = {
@@ -40,16 +68,18 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
           return;
         }
 
-        setTaskName(item.submittedTaskName || taskName);
+        const folderName = extractFolderName(item.submittedProjectPath || "");
+        setTaskName(stripTaskPrefix(item.submittedTaskName || folderName || taskName));
         setBaseLora(item.submittedBaseLora || "");
-        setUploadPath(item.submittedProjectPath || uploadPath);
-        window.dispatchEvent(new CustomEvent("frame-preview-set-project", { detail: { projectPath: normalizeProjectPath(item.submittedProjectPath) } }));
+        setUploadPath(folderName || item.submittedProjectPath || uploadPath);
+        window.dispatchEvent(new CustomEvent("frame-preview-set-status", { detail: { status: item.status || "" } }));
+        window.dispatchEvent(new CustomEvent("frame-preview-set-project", { detail: { projectPath: normalizeProjectPath(toProjectPath(item.submittedProjectPath)) } }));
       })
       .catch(() => {});
   }, [taskId]);
 
   useEffect(() => {
-    const normalized = normalizeProjectPath(uploadPath);
+    const normalized = normalizeProjectPath(toProjectPath(uploadPath));
     if (!normalized) {
       return;
     }
@@ -105,7 +135,11 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
         throw new Error(data.detail || data.error || "上传失败");
       }
 
-      if (typeof data.project_path === "string" && data.project_path) {
+      const uploadedFolderName = extractFolderName(data.project_path || "");
+      if (uploadedFolderName) {
+        setUploadPath(uploadedFolderName);
+        setTaskName(uploadedFolderName);
+      } else if (typeof data.project_path === "string" && data.project_path) {
         setUploadPath(data.project_path);
       }
 
@@ -118,8 +152,8 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
   };
 
   const submitTask = async () => {
-    const name = taskName.trim();
-    const projectPath = normalizeProjectPath(uploadPath);
+    const projectPath = normalizeProjectPath(toProjectPath(uploadPath));
+    const name = taskName.trim() || extractFolderName(uploadPath);
 
     if (!name || !projectPath) {
       window.alert("请填写项目名称和文件上传路径");

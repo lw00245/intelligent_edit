@@ -13,6 +13,7 @@ export type FrameImage = {
   name: string;
   url: string;
   downloadUrl: string;
+  source: "original" | "quantized";
 };
 
 export function FrameImageViewer({
@@ -118,6 +119,10 @@ export function FrameDataPreview() {
   const [images, setImages] = useState<FrameImage[]>([]);
   const [viewerIdx, setViewerIdx] = useState<number | null>(null);
   const [currentProjectPath, setCurrentProjectPath] = useState<string>("");
+  const [previewSource, setPreviewSource] = useState<"original" | "quantized">("original");
+  const [taskStatus, setTaskStatus] = useState<string>("");
+
+  const sourceLabel = previewSource === "original" ? "原始数据" : "结果量化数据";
 
   const deleteImage = async (name: string, index: number) => {
     if (!currentProjectPath) {
@@ -153,7 +158,36 @@ export function FrameDataPreview() {
     }
   };
 
-  const loadByProjectPath = async (projectPath: string) => {
+  const loadByProjectPath = async (projectPath: string, source: "original" | "quantized") => {
+    if (source === "quantized" && taskStatus === "failed") {
+      setImages([]);
+      return;
+    }
+
+    if (source === "original") {
+      const resp = await fetch(`/api/frame-task/images?project_path=${encodeURIComponent(projectPath)}`, {
+        cache: "no-store",
+      });
+      const data = (await resp.json()) as { images?: string[] };
+      const rawItems = Array.isArray(data.images) ? data.images : [];
+      const names = rawItems
+        .map((item) => {
+          const seg = String(item).split("/");
+          return seg[seg.length - 1] || "";
+        })
+        .filter((name) => Boolean(name));
+
+      setImages(
+        names.map((name) => ({
+          name,
+          url: `/api/frame-task/original-preview-image?project_path=${encodeURIComponent(projectPath)}&name=${encodeURIComponent(name)}`,
+          downloadUrl: `/api/frame-task/original-image?project_path=${encodeURIComponent(projectPath)}&name=${encodeURIComponent(name)}`,
+          source: "original",
+        }))
+      );
+      return;
+    }
+
     const resp = await fetch(`/api/frame-task/preview-images?project_path=${encodeURIComponent(projectPath)}`, {
       cache: "no-store",
     });
@@ -163,7 +197,8 @@ export function FrameDataPreview() {
       names.map((name) => ({
         name,
         url: `/api/frame-task/preview-image?project_path=${encodeURIComponent(projectPath)}&name=${encodeURIComponent(name)}`,
-        downloadUrl: `/api/frame-task/original-image?project_path=${encodeURIComponent(projectPath)}&name=${encodeURIComponent(name)}`,
+        downloadUrl: `/api/frame-task/preview-image?project_path=${encodeURIComponent(projectPath)}&name=${encodeURIComponent(name)}`,
+        source: "quantized",
       }))
     );
   };
@@ -180,7 +215,21 @@ export function FrameDataPreview() {
       if (!projectPath) {
         return;
       }
+
+      // After uploading or changing project path, default back to original images preview.
+      setPreviewSource("original");
+      setViewerIdx(null);
       setCurrentProjectPath(projectPath);
+
+      void loadByProjectPath(projectPath, "original").catch(() => {
+        setImages([]);
+      });
+    };
+
+    const setStatusHandler = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{ status?: string }>;
+      const status = customEvt.detail?.status;
+      setTaskStatus(typeof status === "string" ? status : "");
     };
 
     const loadHandler = (evt: Event) => {
@@ -190,7 +239,7 @@ export function FrameDataPreview() {
         return;
       }
 
-      void loadByProjectPath(projectPath).catch(() => {
+      void loadByProjectPath(projectPath, previewSource).catch(() => {
         setImages([]);
       });
     };
@@ -200,26 +249,102 @@ export function FrameDataPreview() {
         return;
       }
 
-      void loadByProjectPath(currentProjectPath).catch(() => {
+      void loadByProjectPath(currentProjectPath, previewSource).catch(() => {
         setImages([]);
       });
     };
 
     window.addEventListener("frame-preview-clear", clearHandler as EventListener);
     window.addEventListener("frame-preview-set-project", setProjectHandler as EventListener);
+    window.addEventListener("frame-preview-set-status", setStatusHandler as EventListener);
     window.addEventListener("frame-preview-load", loadHandler as EventListener);
     window.addEventListener("frame-preview-refresh", refreshHandler as EventListener);
 
     return () => {
       window.removeEventListener("frame-preview-clear", clearHandler as EventListener);
       window.removeEventListener("frame-preview-set-project", setProjectHandler as EventListener);
+      window.removeEventListener("frame-preview-set-status", setStatusHandler as EventListener);
       window.removeEventListener("frame-preview-load", loadHandler as EventListener);
       window.removeEventListener("frame-preview-refresh", refreshHandler as EventListener);
     };
-  }, [currentProjectPath]);
+  }, [currentProjectPath, previewSource, taskStatus]);
+
+  const switchSource = (source: "original" | "quantized") => {
+    if (source === previewSource) {
+      return;
+    }
+
+    if (source === "quantized" && taskStatus === "failed") {
+      setPreviewSource(source);
+      setViewerIdx(null);
+      setImages([]);
+      return;
+    }
+
+    setPreviewSource(source);
+    setViewerIdx(null);
+
+    if (!currentProjectPath) {
+      setImages([]);
+      return;
+    }
+
+    void loadByProjectPath(currentProjectPath, source).catch(() => {
+      setImages([]);
+    });
+  };
 
   return (
     <>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+        <div
+          style={{
+            display: "inline-flex",
+            gap: 6,
+            padding: 4,
+            borderRadius: 12,
+            border: "1px solid rgba(12, 41, 86, 0.12)",
+            background: "linear-gradient(180deg, rgba(255,255,255,0.9), rgba(245,249,255,0.9))",
+            boxShadow: "0 8px 20px rgba(20, 62, 128, 0.08)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => switchSource("original")}
+            style={{
+              border: "none",
+              borderRadius: 9,
+              padding: "8px 14px",
+              cursor: "pointer",
+              fontSize: 13,
+              fontWeight: 700,
+              color: previewSource === "original" ? "#fff" : "#37527a",
+              background: previewSource === "original" ? "linear-gradient(135deg, #2f6ed6, #1b4ca0)" : "transparent",
+              boxShadow: previewSource === "original" ? "0 8px 16px rgba(26, 82, 176, 0.35)" : "none",
+            }}
+          >
+            原始数据
+          </button>
+          <button
+            type="button"
+            onClick={() => switchSource("quantized")}
+            style={{
+              border: "none",
+              borderRadius: 9,
+              padding: "8px 14px",
+              cursor: "pointer",
+              fontSize: 13,
+              fontWeight: 700,
+              color: previewSource === "quantized" ? "#fff" : "#37527a",
+              background: previewSource === "quantized" ? "linear-gradient(135deg, #2f6ed6, #1b4ca0)" : "transparent",
+              boxShadow: previewSource === "quantized" ? "0 8px 16px rgba(26, 82, 176, 0.35)" : "none",
+            }}
+          >
+            结果量化数据
+          </button>
+        </div>
+      </div>
+
       <div className="table-panel" style={{ boxShadow: "none", background: "rgba(255,255,255,0.54)" }}>
         <div className="table-header" style={{ gridTemplateColumns: "100px 1.2fr 0.8fr 1fr" }}>
           <div>缩略图</div>
@@ -235,10 +360,10 @@ export function FrameDataPreview() {
               </div>
               <div className="stack">
                 <strong>{img.name}</strong>
-                <span className="muted">量化帧数据</span>
+                <span className="muted">{sourceLabel}</span>
               </div>
               <div>
-                <span className="badge success">已完成</span>
+                <span className="badge success">{previewSource === "original" ? "原始" : "已量化"}</span>
               </div>
               <div className="table-actions">
                 <button className="text-button" type="button" onClick={() => setViewerIdx(i)}>
@@ -254,12 +379,14 @@ export function FrameDataPreview() {
                   </svg>
                   下载
                 </a>
-                <button className="text-button" type="button" style={{ color: "var(--danger)" }} onClick={() => { void deleteImage(img.name, i); }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  删除
-                </button>
+                {previewSource === "quantized" && (
+                  <button className="text-button" type="button" style={{ color: "var(--danger)" }} onClick={() => { void deleteImage(img.name, i); }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    删除
+                  </button>
+                )}
               </div>
             </div>
           ))}

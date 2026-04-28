@@ -13,6 +13,15 @@ type SubmitBody = {
   base_lora?: string | null;
 };
 
+function inferTaskNameFromProjectPath(projectPath: string) {
+  const normalized = projectPath.replace(/\\/g, "/").replace(/^\/+/, "").trim();
+  if (!normalized) {
+    return "";
+  }
+  const parts = normalized.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? "";
+}
+
 export async function POST(request: NextRequest) {
   let body: SubmitBody;
   try {
@@ -24,14 +33,16 @@ export async function POST(request: NextRequest) {
   const taskName = body.task_name?.trim();
   const projectPath = body.project_path?.trim();
 
-  if (!taskName || !projectPath) {
-    return NextResponse.json({ error: "task_name 和 project_path 必填" }, { status: 400 });
+  const inferredTaskName = projectPath ? inferTaskNameFromProjectPath(projectPath) : "";
+  const finalTaskName = taskName || inferredTaskName;
+
+  if (!finalTaskName || !projectPath) {
+    return NextResponse.json({ error: "task_name(或可推断任务名) 和 project_path 必填" }, { status: 400 });
   }
 
   try {
     const userId = getRequestUserId(request);
     const submitMode = getTaskSubmitMode();
-    const finalTaskName = taskName.startsWith("一键生成-") ? taskName : `一键生成-${taskName}`;
     const imageResult = await listOriginalImages(projectPath);
 
     if (imageResult.images.length === 0) {

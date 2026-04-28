@@ -23,5 +23,20 @@ export async function GET(_request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "任务不存在" }, { status: 404 });
   }
 
-  return NextResponse.json({ item: task });
+  const paramsObj =
+    task.params_json && typeof task.params_json === "object"
+      ? (task.params_json as { params?: { base_lora?: string | null } })
+      : null;
+  const baseLora = paramsObj?.params?.base_lora ?? null;
+
+  const item = {
+    id: task.id,
+    submittedTaskName: task.name,
+    submittedBaseLora: typeof baseLora === "string" ? baseLora : null,
+    submittedProjectPath: task.input_path ?? "",
+    createdAt: task.created_at,
+    status: task.status,
+  };
+
+  return NextResponse.json({ item });
 }
