@@ -20,7 +20,7 @@ function sanitizeSegment(input: string) {
   return s || "untitled";
 }
 
-function parseDatasetName(datasetPath: string) {
+function parseDatasetPath(datasetPath: string) {
   const normalized = datasetPath.replace(/\\/g, "/").replace(/^\/+/, "").trim();
   const prefix = "OSS/Datasets/";
 
@@ -33,7 +33,17 @@ function parseDatasetName(datasetPath: string) {
     throw new Error("dataset_path 缺少数据集名称");
   }
 
-  return sanitizeSegment(rest[0]);
+  if (rest.length === 1) {
+    return {
+      userSegment: null,
+      datasetName: sanitizeSegment(rest[0]),
+    };
+  }
+
+  return {
+    userSegment: sanitizeSegment(rest[0]),
+    datasetName: sanitizeSegment(rest[1]),
+  };
 }
 
 async function findMetaJsonPath(datasetRoot: string) {
@@ -83,8 +93,10 @@ export async function POST(request: NextRequest) {
   try {
     const userId = getRequestUserId(request);
     const submitMode = getTaskSubmitMode();
-    const datasetName = parseDatasetName(datasetPath);
-    const trainDataDir = normalize(join(getRoleCardDatasetRoot(), datasetName));
+    const datasetInfo = parseDatasetPath(datasetPath);
+    const trainDataDir = datasetInfo.userSegment
+      ? normalize(join(getRoleCardDatasetRoot(), datasetInfo.userSegment, datasetInfo.datasetName))
+      : normalize(join(getRoleCardDatasetRoot(), datasetInfo.datasetName));
     await validateDatasetRoot(trainDataDir);
     const trainDataMeta = await findMetaJsonPath(trainDataDir);
     await validateMetaJsonPath(trainDataMeta);

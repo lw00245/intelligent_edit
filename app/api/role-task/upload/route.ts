@@ -3,6 +3,8 @@ import { dirname, join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { setLatestRoleDatasetPath } from "@/lib/role-task-cache";
 import { getRoleCardDatasetRoot } from "@/lib/project-paths";
+import { dbQuery } from "@/lib/server/db";
+import { getRequestUserId } from "@/lib/server/user-context";
 
 export const runtime = "nodejs";
 
@@ -25,6 +27,13 @@ function safeJoin(baseDir: string, relParts: string[]) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = getRequestUserId(request);
+    const userResult = await dbQuery<{ username: string }>(
+      "SELECT username FROM users WHERE id = $1",
+      [userId]
+    );
+    const usernameRaw = userResult.rows[0]?.username ?? `user_${userId}`;
+    const username = sanitizeSegment(usernameRaw);
     const form = await request.formData();
     const files = form.getAll("files").filter((item): item is File => item instanceof File);
     const relativePaths = form.getAll("relative_paths").map((item) => String(item));
@@ -45,7 +54,7 @@ export async function POST(request: NextRequest) {
     const folderName = sanitizeSegment(folderNameRaw);
 
     const rootDir = normalize(getRoleCardDatasetRoot());
-    const targetDir = safeJoin(rootDir, [folderName]);
+    const targetDir = safeJoin(rootDir, [username, folderName]);
     await mkdir(targetDir, { recursive: true });
 
     let savedCount = 0;
@@ -81,7 +90,7 @@ export async function POST(request: NextRequest) {
       ok: true,
       folder_name: folderName,
       target_dir: targetDir,
-      dataset_path: `/OSS/Datasets/${folderName}`,
+      dataset_path: `/OSS/Datasets/${username}/${folderName}`,
       dataset_abs_path: targetDir,
       saved_files: savedCount,
     });

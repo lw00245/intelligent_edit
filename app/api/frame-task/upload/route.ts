@@ -2,6 +2,8 @@ import { mkdir, writeFile } from "fs/promises";
 import { dirname, join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getTestDataOssRoot } from "@/lib/project-paths";
+import { dbQuery } from "@/lib/server/db";
+import { getRequestUserId } from "@/lib/server/user-context";
 
 export const runtime = "nodejs";
 
@@ -24,12 +26,28 @@ function safeJoin(baseDir: string, relParts: string[]) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = getRequestUserId(request);
+    const userResult = await dbQuery<{ username: string }>(
+      "SELECT username FROM users WHERE id = $1",
+      [userId]
+    );
+    const usernameRaw = userResult.rows[0]?.username ?? `user_${userId}`;
+    const username = sanitizeSegment(usernameRaw);
     const form = await request.formData();
+    const taskNameRaw = String(form.get("task_name") ?? "").trim();
+    const episodeRaw = String(form.get("episode") ?? "").trim();
+    const sceneRaw = String(form.get("scene") ?? "").trim();
+    const shotRaw = String(form.get("shot") ?? "").trim();
+    const layerRaw = String(form.get("layer") ?? "").trim();
     const files = form.getAll("files").filter((item): item is File => item instanceof File);
     const relativePaths = form.getAll("relative_paths").map((item) => String(item));
 
     if (files.length === 0) {
       return NextResponse.json({ error: "未检测到上传文件" }, { status: 400 });
+    }
+
+    if (!taskNameRaw || !episodeRaw || !sceneRaw || !shotRaw || !layerRaw) {
+      return NextResponse.json({ error: "任务名称、剧集、场景、镜头、图层必填" }, { status: 400 });
     }
 
     const normalizedRelPaths = files.map((file, i) => toPosix(relativePaths[i] || file.name || ""));
@@ -42,9 +60,14 @@ export async function POST(request: NextRequest) {
 
     const folderNameRaw = firstParts[0];
     const datasetName = sanitizeSegment(folderNameRaw);
+    const taskName = sanitizeSegment(taskNameRaw);
+    const episode = sanitizeSegment(episodeRaw);
+    const scene = sanitizeSegment(sceneRaw);
+    const shot = sanitizeSegment(shotRaw);
+    const layer = sanitizeSegment(layerRaw);
 
     const rootDir = normalize(getTestDataOssRoot());
-    const targetDir = safeJoin(rootDir, ["Projects", datasetName]);
+    const targetDir = safeJoin(rootDir, ["Projects", username, taskName, episode, scene, shot, layer]);
     await mkdir(targetDir, { recursive: true });
 
     let savedCount = 0;
@@ -79,7 +102,7 @@ export async function POST(request: NextRequest) {
       ok: true,
       dataset_name: datasetName,
       target_dir: targetDir,
-      project_path: `/OSS/test_data/Projects/${datasetName}`,
+      project_path: `/OSS/test_data/Projects/${username}/${taskName}/${episode}/${scene}/${shot}/${layer}`,
       saved_files: savedCount,
     });
   } catch (err) {
