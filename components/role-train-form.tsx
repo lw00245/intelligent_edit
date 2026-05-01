@@ -41,8 +41,14 @@ export function RoleTrainForm({ task, taskId }: { task: RoleTask | null; taskId?
 
     setIsUploading(true);
     try {
+      const taskName = roleName.trim();
+      if (!taskName) {
+        throw new Error("请先填写角色名称（任务名）");
+      }
+
       const form = new FormData();
       let hasFolderStructure = false;
+      form.append("task_name", taskName);
 
       Array.from(files).forEach((file) => {
         const relativePath = ((file as unknown as { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, "/");

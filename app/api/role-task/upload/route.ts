@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from "fs/promises";
-import { dirname, join, normalize } from "path";
+import { extname, join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { setLatestRoleDatasetPath } from "@/lib/role-task-cache";
 import { getRoleCardDatasetRoot } from "@/lib/project-paths";
@@ -7,6 +7,8 @@ import { dbQuery } from "@/lib/server/db";
 import { getRequestUserId } from "@/lib/server/user-context";
 
 export const runtime = "nodejs";
+
+const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tga"]);
 
 function sanitizeSegment(input: string) {
   const s = input.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, "_");
@@ -35,62 +37,77 @@ export async function POST(request: NextRequest) {
     const usernameRaw = userResult.rows[0]?.username ?? `user_${userId}`;
     const username = sanitizeSegment(usernameRaw);
     const form = await request.formData();
+    const taskNameRaw = String(form.get("task_name") ?? "").trim();
     const files = form.getAll("files").filter((item): item is File => item instanceof File);
     const relativePaths = form.getAll("relative_paths").map((item) => String(item));
+
+    if (!taskNameRaw) {
+      return NextResponse.json({ error: "task_name 必填" }, { status: 400 });
+    }
 
     if (files.length === 0) {
       return NextResponse.json({ error: "未检测到上传文件" }, { status: 400 });
     }
 
     const normalizedRelPaths = files.map((file, i) => toPosix(relativePaths[i] || file.name || ""));
-    const firstRelPath = normalizedRelPaths[0];
-    const firstParts = firstRelPath.split("/").filter(Boolean);
 
-    if (firstParts.length < 2) {
-      return NextResponse.json({ error: "请上传文件夹，不支持单文件上传" }, { status: 400 });
-    }
-
-    const folderNameRaw = firstParts[0];
-    const folderName = sanitizeSegment(folderNameRaw);
+    const taskName = sanitizeSegment(taskNameRaw);
 
     const rootDir = normalize(getRoleCardDatasetRoot());
-    const targetDir = safeJoin(rootDir, [username, folderName]);
+    const targetDir = safeJoin(rootDir, [username, taskName]);
+    const trainDir = safeJoin(targetDir, ["train"]);
     await mkdir(targetDir, { recursive: true });
+    await mkdir(trainDir, { recursive: true });
 
     let savedCount = 0;
+    const usedNames = new Set<string>();
 
     for (let i = 0; i < files.length; i += 1) {
       const file = files[i];
       const relRaw = normalizedRelPaths[i];
       const relParts = relRaw.split("/").filter(Boolean);
-
-      if (relParts.length < 2) {
+      if (relParts.length === 0) {
         continue;
       }
 
-      if (relParts[0] !== folderNameRaw) {
+      const originalName = relParts[relParts.length - 1] || file.name;
+      const safeName = sanitizeSegment(originalName);
+      const ext = extname(safeName).toLowerCase();
+      if (!IMAGE_EXTS.has(ext)) {
         continue;
       }
 
-      const subParts = relParts.slice(1).map((part) => sanitizeSegment(part));
-      if (subParts.length === 0) {
-        continue;
+      let finalName = safeName;
+      if (usedNames.has(finalName)) {
+        const dotIndex = safeName.lastIndexOf(".");
+        const base = dotIndex >= 0 ? safeName.slice(0, dotIndex) : safeName;
+        const extension = dotIndex >= 0 ? safeName.slice(dotIndex) : "";
+        let seq = 1;
+        while (usedNames.has(`${base}_${seq}${extension}`)) {
+          seq += 1;
+        }
+        finalName = `${base}_${seq}${extension}`;
       }
+      usedNames.add(finalName);
 
-      const targetPath = safeJoin(targetDir, subParts);
-      await mkdir(dirname(targetPath), { recursive: true });
+      const targetPath = safeJoin(trainDir, [finalName]);
       const buf = Buffer.from(await file.arrayBuffer());
       await writeFile(targetPath, buf);
       savedCount += 1;
+    }
+
+    if (savedCount === 0) {
+      return NextResponse.json({ error: "未检测到可用图片文件" }, { status: 400 });
     }
 
     setLatestRoleDatasetPath(targetDir);
 
     return NextResponse.json({
       ok: true,
-      folder_name: folderName,
+      folder_name: taskName,
       target_dir: targetDir,
-      dataset_path: `/OSS/Datasets/${username}/${folderName}`,
+      train_dir: trainDir,
+      dataset_path: `/OSS/Datasets/${username}/${taskName}`,
       dataset_abs_path: targetDir,
       saved_files: savedCount,
     });

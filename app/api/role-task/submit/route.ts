@@ -1,4 +1,4 @@
-import { access } from "fs/promises";
+import { access, readdir } from "fs/promises";
 import { join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getTaskSubmitMode } from "@/lib/server/config";
@@ -46,29 +46,33 @@ function parseDatasetPath(datasetPath: string) {
   };
 }
 
-async function findMetaJsonPath(datasetRoot: string) {
-  const direct = join(datasetRoot, "meta.json");
-  try {
-    await access(direct);
-    return direct;
-  } catch {
-    return join(datasetRoot, "meta.json");
-  }
-}
-
-async function validateDatasetRoot(datasetRoot: string) {
+async function validateDirExists(datasetRoot: string, hint: string) {
   try {
     await access(datasetRoot);
   } catch {
-    throw new Error(`dataset_path 对应目录不存在: ${datasetRoot}`);
+    throw new Error(`${hint}: ${datasetRoot}`);
   }
 }
 
-async function validateMetaJsonPath(metaPath: string) {
-  try {
-    await access(metaPath);
-  } catch {
-    throw new Error(`数据集缺少 meta.json: ${metaPath}`);
+async function validateTrainDirHasImages(trainDir: string) {
+  const entries = await readdir(trainDir, { withFileTypes: true });
+  const hasImage = entries.some((entry) => {
+    if (!entry.isFile()) {
+      return false;
+    }
+    const lower = entry.name.toLowerCase();
+    return (
+      lower.endsWith(".jpg") ||
+      lower.endsWith(".jpeg") ||
+      lower.endsWith(".png") ||
+      lower.endsWith(".webp") ||
+      lower.endsWith(".bmp") ||
+      lower.endsWith(".tga")
+    );
+  });
+
+  if (!hasImage) {
+    throw new Error(`train 目录没有可用图片: ${trainDir}`);
   }
 }
 
@@ -94,12 +98,13 @@ export async function POST(request: NextRequest) {
     const userId = getRequestUserId(request);
     const submitMode = getTaskSubmitMode();
     const datasetInfo = parseDatasetPath(datasetPath);
-    const trainDataDir = datasetInfo.userSegment
+    const datasetRoot = datasetInfo.userSegment
       ? normalize(join(getRoleCardDatasetRoot(), datasetInfo.userSegment, datasetInfo.datasetName))
       : normalize(join(getRoleCardDatasetRoot(), datasetInfo.datasetName));
-    await validateDatasetRoot(trainDataDir);
-    const trainDataMeta = await findMetaJsonPath(trainDataDir);
-    await validateMetaJsonPath(trainDataMeta);
+    const trainDataDir = normalize(join(datasetRoot, "train"));
+    await validateDirExists(datasetRoot, "dataset_path 对应目录不存在");
+    await validateDirExists(trainDataDir, "dataset_path 缺少 train 目录");
+    await validateTrainDirHasImages(trainDataDir);
     const outputDir = normalize(join(getRoleModelOutputRoot(), sanitizeSegment(taskName)));
 
     const paramsJson = {
@@ -108,7 +113,6 @@ export async function POST(request: NextRequest) {
       params: {
         task_type: "train",
         train_data_dir: trainDataDir,
-        train_data_meta: trainDataMeta,
         output_dir: outputDir,
         max_train_steps: maxTrainSteps,
       },
@@ -147,7 +151,11 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    if (detail.includes("dataset_path 对应目录不存在") || detail.includes("数据集缺少 meta.json")) {
+    if (
+      detail.includes("dataset_path 对应目录不存在") ||
+      detail.includes("dataset_path 缺少 train 目录") ||
+      detail.includes("train 目录没有可用图片")
+    ) {
       return NextResponse.json(
         {
           error: "数据集校验失败",
