@@ -21,10 +21,10 @@ function isOlderThanMinutes(dateLike: unknown, minutes: number) {
 
 export async function GET(request: NextRequest) {
   const userId = getRequestUserId(request);
-  let items = await listTasks({ taskType: "角色卡", userId });
+  let ownItems = await listTasks({ taskType: "角色卡", userId });
 
   const staleMinutes = getStaleMinutes();
-  const staleQueued = items.filter(
+  const staleQueued = ownItems.filter(
     (t) =>
       (t.status === "queued" || t.status === "pending") &&
       !t.upstream_task_id &&
@@ -37,8 +37,8 @@ export async function GET(request: NextRequest) {
         markFailed(t.id, "任务长时间未被消费（队列/Worker 异常），已自动终止")
       )
     );
-    items = await listTasks({ taskType: "角色卡", userId });
+    ownItems = await listTasks({ taskType: "角色卡", userId });
   }
 
-  return NextResponse.json({ items });
+  return NextResponse.json({ items: ownItems });
 }

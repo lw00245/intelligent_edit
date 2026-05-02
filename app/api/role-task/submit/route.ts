@@ -1,9 +1,10 @@
-import { access, readdir } from "fs/promises";
+import { access, readdir, rm, writeFile } from "fs/promises";
 import { join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getTaskSubmitMode } from "@/lib/server/config";
 import { createTask, markQueued } from "@/lib/server/task-repo";
 import { enqueueTask } from "@/lib/server/task-queue";
+import { dbQuery } from "@/lib/server/db";
 import { getRequestUserId } from "@/lib/server/user-context";
 import { getRoleCardDatasetRoot, getRoleModelOutputRoot } from "@/lib/project-paths";
 
@@ -14,6 +15,14 @@ type SubmitBody = {
   dataset_path?: string;
   max_train_steps?: number;
 };
+
+type MetaItem = {
+  file_path: string;
+  text: string;
+  type: "image";
+};
+
+const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tga"]);
 
 function sanitizeSegment(input: string) {
   const s = input.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, "_");
@@ -76,6 +85,38 @@ async function validateTrainDirHasImages(trainDir: string) {
   }
 }
 
+function buildMetaText(taskName: string) {
+  const safeTaskName = taskName.trim() || "unknown";
+  return `This is about a charactor named ${safeTaskName}.`;
+}
+
+async function writeTrainMetaJson(datasetRoot: string, trainDir: string, taskName: string) {
+  const entries = await readdir(trainDir, { withFileTypes: true });
+
+  const imageNames = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .filter((name) => {
+      const lower = name.toLowerCase();
+      return Array.from(IMAGE_EXTS).some((ext) => lower.endsWith(ext));
+    })
+    .sort((a, b) => a.localeCompare(b, "en"));
+
+  if (imageNames.length === 0) {
+    throw new Error(`train 目录没有可用图片: ${trainDir}`);
+  }
+
+  const metaItems: MetaItem[] = imageNames.map((name) => ({
+    file_path: `train/${name}`,
+    text: buildMetaText(taskName),
+    type: "image",
+  }));
+
+  const metaPath = normalize(join(datasetRoot, "meta.json"));
+  await writeFile(metaPath, `${JSON.stringify(metaItems, null, 2)}\n`, "utf8");
+  return metaPath;
+}
+
 export async function POST(request: NextRequest) {
   let body: SubmitBody;
   try {
@@ -96,6 +137,12 @@ export async function POST(request: NextRequest) {
 
   try {
     const userId = getRequestUserId(request);
+    const userResult = await dbQuery<{ username: string }>(
+      "SELECT username FROM users WHERE id = $1",
+      [userId]
+    );
+    const usernameRaw = userResult.rows[0]?.username ?? `user_${userId}`;
+    const username = sanitizeSegment(usernameRaw);
     const submitMode = getTaskSubmitMode();
     const datasetInfo = parseDatasetPath(datasetPath);
     const datasetRoot = datasetInfo.userSegment
@@ -105,14 +152,18 @@ export async function POST(request: NextRequest) {
     await validateDirExists(datasetRoot, "dataset_path 对应目录不存在");
     await validateDirExists(trainDataDir, "dataset_path 缺少 train 目录");
     await validateTrainDirHasImages(trainDataDir);
-    const outputDir = normalize(join(getRoleModelOutputRoot(), sanitizeSegment(taskName)));
+    const trainDataMeta = await writeTrainMetaJson(datasetRoot, trainDataDir, taskName);
+
+    const outputDir = normalize(join(getRoleModelOutputRoot(), username, sanitizeSegment(taskName)));
+    await rm(outputDir, { recursive: true, force: true });
 
     const paramsJson = {
       task_type: "anisora",
       task_name: taskName,
       params: {
         task_type: "train",
-        train_data_dir: trainDataDir,
+        train_data_dir: datasetRoot,
+        train_data_meta: trainDataMeta,
         output_dir: outputDir,
         max_train_steps: maxTrainSteps,
       },

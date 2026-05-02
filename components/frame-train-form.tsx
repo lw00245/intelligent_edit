@@ -43,9 +43,25 @@ type RuntimeFrameTaskItem = {
 };
 
 type RuntimeRoleTaskItem = {
+  id: string;
   name: string;
-  status: "已完成" | "训练中" | "失败";
+  status: "已完成" | "训练中" | "失败" | "succeeded" | "running" | "queued" | "pending" | "failed";
+  output_path?: string | null;
 };
+
+type RoleModelOption = {
+  label: string;
+  value: string;
+};
+
+function labelFromModelPath(pathLike: string) {
+  const normalized = (pathLike || "").trim().replace(/\\/g, "/");
+  if (!normalized) {
+    return "已选角色模型";
+  }
+  const parts = normalized.split("/").filter(Boolean);
+  return parts[parts.length - 1] || normalized;
+}
 
 export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskId?: string }) {
   const [taskName, setTaskName] = useState(task?.name ?? "mofan_project_肘击");
@@ -57,7 +73,7 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
   const [layer, setLayer] = useState(task?.layer ?? "BG_L01");
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [roleModelOptions, setRoleModelOptions] = useState<string[]>([]);
+  const [roleModelOptions, setRoleModelOptions] = useState<RoleModelOption[]>([]);
 
   useEffect(() => {
     if (!taskId) {
@@ -95,16 +111,32 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
       .then((r) => r.json())
       .then((data: { items?: RuntimeRoleTaskItem[] }) => {
         const items = Array.isArray(data.items) ? data.items : [];
-        const names = items
-          .filter((item) => item.status === "已完成")
-          .map((item) => item.name?.trim())
-          .filter((name): name is string => Boolean(name));
-        setRoleModelOptions(Array.from(new Set(names)));
+        const isCompleted = (status: RuntimeRoleTaskItem["status"]) =>
+          status === "已完成" || status === "succeeded";
+        const options = items
+          .filter((item) => isCompleted(item.status))
+          .map((item) => {
+            const modelPath = (item.output_path || "").trim();
+            const modelName = (item.name || "").trim();
+            if (!modelPath || !modelName) {
+              return null;
+            }
+            return {
+              label: modelName,
+              value: modelPath,
+            };
+          })
+          .filter((item): item is RoleModelOption => Boolean(item));
+
+        const deduped = Array.from(new Map(options.map((item) => [item.value, item])).values());
+        setRoleModelOptions(deduped);
       })
       .catch(() => {
         setRoleModelOptions([]);
       });
   }, []);
+
+  const hasSelectedModelOption = roleModelOptions.some((option) => option.value === baseLora);
 
   const uploadFolder = async (files: FileList | null) => {
     if (!files || files.length === 0) {
@@ -245,12 +277,11 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
             style={{ appearance: "none", paddingRight: 40, backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236982b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center" }}
           >
             <option value="">-- 不使用角色模型 --</option>
-            <option value="mofan">mofan</option>
-            <option value="Elder Oak - 场景角色">Elder Oak - 场景角色</option>
-            <option value="Villager C">Villager C</option>
-            <option value="Commander Rex">Commander Rex</option>
-            {roleModelOptions.map((name) => (
-              <option key={`role-model-${name}`} value={name}>{name}</option>
+            {hasSelectedModelOption ? null : baseLora ? (
+              <option value={baseLora}>{labelFromModelPath(baseLora)}</option>
+            ) : null}
+            {roleModelOptions.map((option) => (
+              <option key={`role-model-${option.value}`} value={option.value}>{option.label}</option>
             ))}
           </select>
         </div>
