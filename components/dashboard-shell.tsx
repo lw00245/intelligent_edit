@@ -9,6 +9,9 @@ type DashboardShellProps = {
   title: string;
   subtitle: string;
   action?: ReactNode;
+  showSearch?: boolean;
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
   children: ReactNode;
 };
 
@@ -57,7 +60,16 @@ function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" }) {
   );
 }
 
-export function DashboardShell({ active, title, subtitle, action, children }: DashboardShellProps) {
+export function DashboardShell({
+  active,
+  title,
+  subtitle,
+  action,
+  showSearch = false,
+  searchValue = "",
+  onSearchChange,
+  children,
+}: DashboardShellProps) {
   const [username, setUsername] = useState<string | null>(null);
 
   useEffect(() => {
@@ -134,15 +146,24 @@ export function DashboardShell({ active, title, subtitle, action, children }: Da
 
       <main className="workspace">
         <div className="topbar">
-          <div className="searchbar-wrap">
-            <span className="searchbar-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
-                <path d="M20 20l-4.2-4.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </span>
-            <input className="searchbar" placeholder="搜索任务 / 角色 / 项目" />
-          </div>
+          {showSearch ? (
+            <div className="searchbar-wrap">
+              <span className="searchbar-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
+                  <path d="M20 20l-4.2-4.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </span>
+              <input
+                className="searchbar"
+                placeholder="搜索任务 / 角色 / 项目"
+                value={searchValue}
+                onChange={(e) => onSearchChange?.(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div />
+          )}
           {action ?? <div />}
         </div>
 

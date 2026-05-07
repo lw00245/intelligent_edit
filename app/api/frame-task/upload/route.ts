@@ -1,11 +1,13 @@
-import { mkdir, writeFile } from "fs/promises";
-import { dirname, join, normalize } from "path";
+import { mkdir, rm, writeFile } from "fs/promises";
+import { basename, extname, join, normalize } from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getTestDataOssRoot } from "@/lib/project-paths";
 import { dbQuery } from "@/lib/server/db";
 import { getRequestUserId } from "@/lib/server/user-context";
 
 export const runtime = "nodejs";
+
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tga"]);
 
 function sanitizeSegment(input: string) {
   const s = input.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, "_");
@@ -65,12 +67,15 @@ export async function POST(request: NextRequest) {
     const scene = sanitizeSegment(sceneRaw);
     const shot = sanitizeSegment(shotRaw);
     const layer = sanitizeSegment(layerRaw);
-
     const rootDir = normalize(getTestDataOssRoot());
-    const targetDir = safeJoin(rootDir, ["Projects", username, taskName, episode, scene, shot, layer]);
-    await mkdir(targetDir, { recursive: true });
+    const targetProjectDir = safeJoin(rootDir, ["Projects", username, taskName, episode, scene, shot, layer]);
+    const targetOriginalDir = safeJoin(targetProjectDir, ["original_images"]);
+
+    await rm(targetProjectDir, { recursive: true, force: true });
+    await mkdir(targetOriginalDir, { recursive: true });
 
     let savedCount = 0;
+    const usedNames = new Set<string>();
 
     for (let i = 0; i < files.length; i += 1) {
       const file = files[i];
@@ -85,23 +90,36 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      const subParts = relParts.length > 1 ? relParts.slice(1) : relParts;
-      const safeParts = subParts.map((part) => sanitizeSegment(part));
-      if (safeParts.length === 0) {
+      const originalName = basename(relRaw);
+      const safeName = sanitizeSegment(originalName);
+      const ext = extname(safeName).toLowerCase();
+      if (!IMAGE_EXTS.has(ext)) {
         continue;
       }
 
-      const targetPath = safeJoin(targetDir, safeParts);
-      await mkdir(dirname(targetPath), { recursive: true });
+      let finalName = safeName;
+      let duplicateIdx = 1;
+      while (usedNames.has(finalName)) {
+        const base = safeName.slice(0, -ext.length) || safeName;
+        finalName = `${base}_${duplicateIdx}${ext}`;
+        duplicateIdx += 1;
+      }
+      usedNames.add(finalName);
+
+      const targetPath = safeJoin(targetOriginalDir, [finalName]);
       const buf = Buffer.from(await file.arrayBuffer());
       await writeFile(targetPath, buf);
       savedCount += 1;
     }
 
+    if (savedCount === 0) {
+      return NextResponse.json({ error: "未检测到可用图像文件" }, { status: 400 });
+    }
+
     return NextResponse.json({
       ok: true,
       dataset_name: datasetName,
-      target_dir: targetDir,
+      target_dir: targetProjectDir,
       project_path: `/OSS/test_data/Projects/${username}/${taskName}/${episode}/${scene}/${shot}/${layer}`,
       saved_files: savedCount,
     });

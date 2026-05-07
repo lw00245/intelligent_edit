@@ -31,14 +31,25 @@ function mapStatus(dbStatus: string): RuntimeFrameTask["status"] {
 function formatCreatedAt(value: string) {
   const v = (value || "").trim();
   if (!v) return "-";
-  if (v.includes("T")) {
-    return v.replace("T", " ").replace(/\.\d+Z?$/, "").replace(/Z$/, "");
+  const parsed = new Date(v);
+  if (!Number.isNaN(parsed.getTime())) {
+    return new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(parsed);
   }
   return v;
 }
 
 export default function FrameListPage() {
   const [runtimeTasks, setRuntimeTasks] = useState<RuntimeFrameTask[]>([]);
+  const [searchText, setSearchText] = useState("");
 
   useEffect(() => {
     fetch("/api/frame-task/list", { cache: "no-store" })
@@ -67,7 +78,18 @@ export default function FrameListPage() {
       });
   }, []);
 
-  const tasksToRender = runtimeTasks;
+  const tasksToRender = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) {
+      return runtimeTasks;
+    }
+
+    return runtimeTasks.filter((task) => {
+      const displayName = displayTaskName(task.name);
+      const haystack = [task.name, displayName, task.status, formatCreatedAt(task.createdAt)].join(" ").toLowerCase();
+      return haystack.includes(keyword);
+    });
+  }, [runtimeTasks, searchText]);
   const total = tasksToRender.length;
   const done = tasksToRender.filter((item) => item.status === "已完成").length;
   const running = tasksToRender.filter((item) => item.status === "训练中").length;
@@ -78,6 +100,9 @@ export default function FrameListPage() {
   return (
     <DashboardShell
       active="frame"
+      showSearch
+      searchValue={searchText}
+      onSearchChange={setSearchText}
       title="插帧任务列表"
       subtitle="左侧切换到此页后，可以点击新建任务进入插帧配置页，也可以从历史记录回填已有参数。"
       action={(
@@ -120,7 +145,6 @@ export default function FrameListPage() {
             <div key={task.id} className="table-row" style={{ gridTemplateColumns: "1.4fr 0.9fr 0.7fr 0.8fr" }}>
               <div className="stack">
                 <strong>{displayTaskName(task.name)}</strong>
-                <span className="muted">模型 {task.model}</span>
               </div>
               <div>{formatCreatedAt(task.createdAt)}</div>
               <div>
@@ -139,12 +163,7 @@ export default function FrameListPage() {
           ))}
         </div>
         <div className="table-footer">
-          <span>显示 1-{Math.min(4, total)} 条，共 {totalLabel} 条插帧任务</span>
-          <div className="row-between" style={{ gap: 10 }}>
-            <span className="secondary-button">1</span>
-            <span className="secondary-button">2</span>
-            <span className="secondary-button">3</span>
-          </div>
+          <span>共 {totalLabel} 条插帧任务</span>
         </div>
       </section>
     </DashboardShell>

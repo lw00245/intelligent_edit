@@ -72,7 +72,7 @@ export async function enqueueTask(taskId: string, taskType: TaskType): Promise<v
     jobId: `task-${taskId}`,
     removeOnComplete: 1000,
     removeOnFail: 1000,
-    attempts: 3,
+    attempts: 1,
     backoff: {
       type: "exponential" as const,
       delay: 5000,

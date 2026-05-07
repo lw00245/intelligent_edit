@@ -43,6 +43,30 @@
 - 插帧任务提交时可将角色卡完整模型路径写入 `params_json.params.base_lora`。
 - 插帧失败案例主要来自上游处理结果缺失（如：`段落1的帧frame_0005_1处理结果遗失`），非当前页面参数展示问题。
 
+## 直连上游调试命令
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/api/v1/tasks/submit" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "task_type": "pipeline",
+    "task_name": "path_store_check",
+    "params": {
+      "project_path": "/root/autodl-tmp/Projects/next_js_pro/test_data/OSS/Projects/活泉_lw99",
+      "images": [
+        "/root/autodl-tmp/Projects/next_js_pro/test_data/OSS/Projects/活泉_lw99/original_images/0000.png",
+        "/root/autodl-tmp/Projects/next_js_pro/test_data/OSS/Projects/活泉_lw99/original_images/0001.png",
+        "/root/autodl-tmp/Projects/next_js_pro/test_data/OSS/Projects/活泉_lw99/original_images/0002.png"
+      ],
+      "frame_config": { "帧号": [1, 4, 7, 10] },
+      "base_lora": "/root/autodl-tmp/Projects/next_js_pro/test_model/admin/mofan0502_pathfix2",
+      "inference_config": { "需求": "加载" },
+      "quantilizer_config": { "需求": "加载" }
+    },
+    "priority": 1
+  }'
+```
+
 ## 备注
 
 - 工作区出现了本地生成文件 `tsconfig.tsbuildinfo`，本次不纳入提交。

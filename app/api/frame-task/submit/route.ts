@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listOriginalImages } from "@/lib/frame-task-service";
 import { getTaskSubmitMode } from "@/lib/server/config";
 import { createTask, markQueued } from "@/lib/server/task-repo";
+import { resolveSucceededRoleOutputPathByRef } from "@/lib/server/task-repo";
 import { enqueueTask } from "@/lib/server/task-queue";
 import { getRequestUserId } from "@/lib/server/user-context";
 
@@ -12,6 +13,32 @@ type SubmitBody = {
   project_path?: string;
   base_lora?: string | null;
 };
+
+function parseFrameNumberFromName(name: string): number | null {
+  const noExt = name.replace(/\.[^.]+$/, "").trim();
+  if (!noExt) {
+    return null;
+  }
+
+  if (/^\d+$/.test(noExt)) {
+    return Number.parseInt(noExt, 10);
+  }
+
+  const trailing = noExt.match(/(\d+)$/);
+  if (!trailing) {
+    return null;
+  }
+  return Number.parseInt(trailing[1], 10);
+}
+
+function buildFrameConfigFromImagePaths(imagePaths: string[]): number[] {
+  const frames = imagePaths
+    .map((pathLike) => pathLike.replace(/\\/g, "/").split("/").pop() || "")
+    .map((name) => parseFrameNumberFromName(name))
+    .filter((n): n is number => Number.isFinite(n));
+
+  return Array.from(new Set(frames)).sort((a, b) => a - b);
+}
 
 function inferTaskNameFromProjectPath(projectPath: string) {
   const normalized = projectPath.replace(/\\/g, "/").replace(/^\/+/, "").trim();
@@ -49,14 +76,32 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "original_images 目录下没有可用图片" }, { status: 400 });
     }
 
+    const frameNumbers = buildFrameConfigFromImagePaths(imageResult.absoluteImages);
+    if (frameNumbers.length === 0) {
+      return NextResponse.json({ error: "无法从 original_images 文件名解析帧号" }, { status: 400 });
+    }
+
+    const baseLoraRef = typeof body.base_lora === "string" ? body.base_lora.trim() : "";
+    const resolvedBaseLora = baseLoraRef
+      ? await resolveSucceededRoleOutputPathByRef(userId, baseLoraRef)
+      : null;
+
+    if (baseLoraRef && !resolvedBaseLora) {
+      return NextResponse.json(
+        { error: "未找到可用角色卡模型路径，请确认角色卡任务已成功且归属当前用户" },
+        { status: 400 }
+      );
+    }
+
     const paramsJson = {
       task_type: "pipeline",
       task_name: finalTaskName,
       params: {
         project_path: imageResult.absoluteProjectPath,
         images: imageResult.absoluteImages,
-        frame_config: { 帧号: [1, 4, 7, 10] },
-        base_lora: body.base_lora ?? null,
+        frame_config: { 帧号: frameNumbers },
+        base_lora_ref: baseLoraRef || null,
+        base_lora: resolvedBaseLora,
         inference_config: { 需求: "加载" },
         quantilizer_config: { 需求: "加载" },
       },

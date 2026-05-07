@@ -20,10 +20,18 @@ function formatTrainingDate(value: string) {
     return "-";
   }
 
-  // Convert ISO-like timestamp to a cleaner table label.
-  if (v.includes("T")) {
-    const compact = v.replace("T", " ").replace(/\.\d+Z?$/, "").replace(/Z$/, "");
-    return compact;
+  const parsed = new Date(v);
+  if (!Number.isNaN(parsed.getTime())) {
+    return new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(parsed);
   }
 
   return v;
@@ -32,6 +40,7 @@ function formatTrainingDate(value: string) {
 export default function RoleListPage() {
   const [runtimeTasks, setRuntimeTasks] = useState<RuntimeRoleTask[]>([]);
   const [refreshingTaskId, setRefreshingTaskId] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState("");
 
   const mapStatus = (dbStatus: string): RuntimeRoleTask["status"] => {
     if (dbStatus === "succeeded") return "已完成";
@@ -85,7 +94,17 @@ export default function RoleListPage() {
     }
   };
 
-  const tasksToRender = runtimeTasks;
+  const tasksToRender = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) {
+      return runtimeTasks;
+    }
+
+    return runtimeTasks.filter((task) => {
+      const haystack = [task.name, task.status, formatTrainingDate(task.createdAt)].join(" ").toLowerCase();
+      return haystack.includes(keyword);
+    });
+  }, [runtimeTasks, searchText]);
   const total = tasksToRender.length;
   const done = tasksToRender.filter((item) => item.status === "已完成").length;
   const running = tasksToRender.filter((item) => item.status === "训练中").length;
@@ -95,6 +114,9 @@ export default function RoleListPage() {
   return (
     <DashboardShell
       active="role"
+      showSearch
+      searchValue={searchText}
+      onSearchChange={setSearchText}
       title="角色训练任务"
       subtitle="登录后默认进入此页。点击新建任务进入训练页，点击历史任务则带入已有参数进入同一个训练页。"
       action={(
@@ -170,12 +192,7 @@ export default function RoleListPage() {
           ))}
         </div>
         <div className="table-footer">
-          <span>显示 1-{Math.min(4, total)} 条，共 {totalLabel} 条角色训练任务</span>
-          <div className="row-between" style={{ gap: 10 }}>
-            <span className="secondary-button">1</span>
-            <span className="secondary-button">2</span>
-            <span className="secondary-button">3</span>
-          </div>
+          <span>共 {totalLabel} 条角色训练任务</span>
         </div>
       </section>
     </DashboardShell>

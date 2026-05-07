@@ -10,8 +10,8 @@ type RuntimeRoleTaskItem = {
 };
 
 export function RoleTrainForm({ task, taskId }: { task: RoleTask | null; taskId?: string }) {
-  const [roleName, setRoleName] = useState(task?.name ?? "mofan");
-  const [datasetPath, setDatasetPath] = useState(task?.datasetPath ?? "/OSS/Datasets/");
+  const [roleName, setRoleName] = useState(task?.name ?? "");
+  const [datasetPath, setDatasetPath] = useState(task?.datasetPath ?? "");
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -158,7 +158,7 @@ export function RoleTrainForm({ task, taskId }: { task: RoleTask | null; taskId?
             className="input"
             style={{ flex: 1 }}
             value={datasetPath}
-            onChange={(e) => setDatasetPath(e.target.value)}
+            readOnly
           />
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <label htmlFor="role-file-upload" className="secondary-button">{isUploading ? "上传中..." : "上传数据"}</label>

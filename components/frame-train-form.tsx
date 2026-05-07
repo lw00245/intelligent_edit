@@ -37,6 +37,12 @@ function stripTaskPrefix(name: string) {
 type RuntimeFrameTaskItem = {
   id: string;
   submittedTaskName: string;
+  submittedProjectName?: string;
+  submittedEpisode?: string;
+  submittedScene?: string;
+  submittedShot?: string;
+  submittedLayer?: string;
+  submittedBaseLoraRef?: string | null;
   submittedBaseLora: string | null;
   submittedProjectPath: string;
   status?: string;
@@ -52,6 +58,7 @@ type RuntimeRoleTaskItem = {
 type RoleModelOption = {
   label: string;
   value: string;
+  outputPath: string;
 };
 
 function labelFromModelPath(pathLike: string) {
@@ -64,13 +71,13 @@ function labelFromModelPath(pathLike: string) {
 }
 
 export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskId?: string }) {
-  const [taskName, setTaskName] = useState(task?.name ?? "mofan_project_肘击");
+  const [taskName, setTaskName] = useState(task?.name ?? "");
   const [baseLora, setBaseLora] = useState(task?.model ?? "");
-  const [uploadPath, setUploadPath] = useState(task?.uploadPath ?? "/OSS/test_data/Projects/莫凡肘击");
-  const [episode, setEpisode] = useState(task?.episode ?? "E01");
-  const [scene, setScene] = useState(task?.scene ?? "SC_04");
-  const [shot, setShot] = useState(task?.shot ?? "SH_012");
-  const [layer, setLayer] = useState(task?.layer ?? "BG_L01");
+  const [uploadPath, setUploadPath] = useState(task?.uploadPath ?? "");
+  const [episode, setEpisode] = useState(task?.episode ?? "");
+  const [scene, setScene] = useState(task?.scene ?? "");
+  const [shot, setShot] = useState(task?.shot ?? "");
+  const [layer, setLayer] = useState(task?.layer ?? "");
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [roleModelOptions, setRoleModelOptions] = useState<RoleModelOption[]>([]);
@@ -89,8 +96,12 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
         }
 
         const folderName = extractFolderName(item.submittedProjectPath || "");
-        setTaskName(stripTaskPrefix(item.submittedTaskName || folderName || taskName));
-        setBaseLora(item.submittedBaseLora || "");
+        setTaskName(stripTaskPrefix(item.submittedProjectName || item.submittedTaskName || folderName || taskName));
+        setEpisode((item.submittedEpisode || "").trim());
+        setScene((item.submittedScene || "").trim());
+        setShot((item.submittedShot || "").trim());
+        setLayer((item.submittedLayer || "").trim());
+        setBaseLora((item.submittedBaseLoraRef || item.submittedBaseLora || "").trim());
         setUploadPath(item.submittedProjectPath || uploadPath);
         window.dispatchEvent(new CustomEvent("frame-preview-set-status", { detail: { status: item.status || "" } }));
         window.dispatchEvent(new CustomEvent("frame-preview-set-project", { detail: { projectPath: normalizeProjectPath(toProjectPath(item.submittedProjectPath)) } }));
@@ -118,12 +129,14 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
           .map((item) => {
             const modelPath = (item.output_path || "").trim();
             const modelName = (item.name || "").trim();
-            if (!modelPath || !modelName) {
+            const roleTaskId = (item.id || "").trim();
+            if (!modelPath || !modelName || !roleTaskId) {
               return null;
             }
             return {
               label: modelName,
-              value: modelPath,
+              value: roleTaskId,
+              outputPath: modelPath,
             };
           })
           .filter((item): item is RoleModelOption => Boolean(item));
@@ -265,7 +278,7 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
       <div className="fields-grid">
         <div className="field">
           <label htmlFor="project-name">项目名称</label>
-          <input id="project-name" className="input" value={taskName} onChange={(e) => setTaskName(e.target.value)} />
+          <input id="project-name" className="input" value={taskName} placeholder="请输入项目名称" onChange={(e) => setTaskName(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="frame-model">角色模型</label>
@@ -301,7 +314,7 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
           {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
         />
         <div className="row-between" style={{ alignItems: "stretch" }}>
-          <input id="upload-path" className="input" style={{ flex: 1 }} value={uploadPath} onChange={(e) => setUploadPath(e.target.value)} />
+          <input id="upload-path" className="input" style={{ flex: 1 }} value="" readOnly />
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <label htmlFor="frame-file-upload" className="secondary-button">{isUploading ? "上传中..." : "上传文件"}</label>
           </div>
@@ -311,19 +324,19 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
       <div className="fields-grid compact" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr auto", alignItems: "flex-end" }}>
         <div className="field">
           <label htmlFor="episode">剧集</label>
-          <input id="episode" className="input" value={episode} onChange={(e) => setEpisode(e.target.value)} />
+          <input id="episode" className="input" value={episode} placeholder="请输入剧集" onChange={(e) => setEpisode(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="scene">场景</label>
-          <input id="scene" className="input" value={scene} onChange={(e) => setScene(e.target.value)} />
+          <input id="scene" className="input" value={scene} placeholder="请输入场景" onChange={(e) => setScene(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="shot">镜头</label>
-          <input id="shot" className="input" value={shot} onChange={(e) => setShot(e.target.value)} />
+          <input id="shot" className="input" value={shot} placeholder="请输入镜头" onChange={(e) => setShot(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="layer">图层</label>
-          <input id="layer" className="input" value={layer} onChange={(e) => setLayer(e.target.value)} />
+          <input id="layer" className="input" value={layer} placeholder="请输入图层" onChange={(e) => setLayer(e.target.value)} />
         </div>
         <button
           type="button"

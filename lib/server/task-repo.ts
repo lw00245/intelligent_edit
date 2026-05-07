@@ -297,6 +297,63 @@ export async function getLatestSucceededTaskByInputPath(userId: number, inputPat
   return result.rows[0] ?? null;
 }
 
+export async function resolveSucceededRoleOutputPathByRef(
+  userId: number,
+  roleTaskRef: string
+): Promise<string | null> {
+  const schema = await detectTaskJobSchema();
+  const ref = roleTaskRef.trim();
+  if (!ref) {
+    return null;
+  }
+
+  if (schema === "modern") {
+    const result = await dbQuery<{ resolved_output_path: string | null }>(
+      `select coalesce(nullif(output_path, ''), nullif(params_json #>> '{params,output_dir}', '')) as resolved_output_path
+       from task_job
+       where user_id = $1
+         and task_type = '角色卡'
+         and status = 'succeeded'
+         and (
+           id::text = $2
+           or name = $2
+           or output_path = $2
+           or params_json #>> '{params,output_dir}' = $2
+         )
+       order by finished_at desc nulls last, created_at desc
+       limit 1`,
+      [userId, ref]
+    );
+
+    const path = result.rows[0]?.resolved_output_path?.trim() || "";
+    return path || null;
+  }
+
+  const queueName = getQueueName("角色卡");
+  const result = await dbQuery<{ resolved_output_path: string | null }>(
+    `select coalesce(
+        nullif(upstream_status_json->>'output_path', ''),
+        nullif(params_json #>> '{params,output_dir}', '')
+      ) as resolved_output_path
+     from task_job
+     where user_id = $1
+       and queue_name = $3
+       and status = 'succeeded'
+       and (
+         id::text = $2
+         or task_name = $2
+         or upstream_status_json->>'output_path' = $2
+         or params_json #>> '{params,output_dir}' = $2
+       )
+     order by finished_at desc nulls last, created_at desc
+     limit 1`,
+    [userId, ref, queueName]
+  );
+
+  const path = result.rows[0]?.resolved_output_path?.trim() || "";
+  return path || null;
+}
+
 export async function markFailed(taskId: string, error: string): Promise<void> {
   const schema = await detectTaskJobSchema();
   if (schema === "modern") {

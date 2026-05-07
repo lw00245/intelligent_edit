@@ -7,6 +7,53 @@ type Ctx = {
   params: Promise<{ taskId: string }> | { taskId: string };
 };
 
+function parseProjectMeta(pathLike: string) {
+  const normalized = String(pathLike || "").replace(/\\/g, "/").replace(/^\/+/, "").trim();
+  if (!normalized) {
+    return {
+      projectName: "",
+      episode: "",
+      scene: "",
+      shot: "",
+      layer: "",
+    };
+  }
+
+  const rawParts = normalized.split("/").filter(Boolean);
+  const parts =
+    rawParts[rawParts.length - 1]?.toLowerCase() === "original_images"
+      ? rawParts.slice(0, -1)
+      : rawParts;
+  const projectsIdx = parts.findIndex((part) => part.toLowerCase() === "projects");
+  if (projectsIdx >= 0 && parts.length >= projectsIdx + 8) {
+    return {
+      projectName: parts[projectsIdx + 2] ?? "",
+      episode: parts[projectsIdx + 3] ?? "",
+      scene: parts[projectsIdx + 4] ?? "",
+      shot: parts[projectsIdx + 5] ?? "",
+      layer: parts[projectsIdx + 6] ?? "",
+    };
+  }
+
+  if (parts.length >= 5) {
+    return {
+      projectName: parts[parts.length - 5] ?? "",
+      episode: parts[parts.length - 4] ?? "",
+      scene: parts[parts.length - 3] ?? "",
+      shot: parts[parts.length - 2] ?? "",
+      layer: parts[parts.length - 1] ?? "",
+    };
+  }
+
+  return {
+    projectName: "",
+    episode: "",
+    scene: "",
+    shot: "",
+    layer: "",
+  };
+}
+
 async function resolveTaskId(params: Ctx["params"]) {
   const raw = await Promise.resolve(params);
   return raw.taskId;
@@ -25,13 +72,21 @@ export async function GET(_request: Request, ctx: Ctx) {
 
   const paramsObj =
     task.params_json && typeof task.params_json === "object"
-      ? (task.params_json as { params?: { base_lora?: string | null } })
+      ? (task.params_json as { params?: { base_lora?: string | null; base_lora_ref?: string | null } })
       : null;
   const baseLora = paramsObj?.params?.base_lora ?? null;
+  const baseLoraRef = paramsObj?.params?.base_lora_ref ?? null;
+  const projectMeta = parseProjectMeta(task.input_path ?? "");
 
   const item = {
     id: task.id,
     submittedTaskName: task.name,
+    submittedProjectName: projectMeta.projectName || task.name,
+    submittedEpisode: projectMeta.episode,
+    submittedScene: projectMeta.scene,
+    submittedShot: projectMeta.shot,
+    submittedLayer: projectMeta.layer,
+    submittedBaseLoraRef: typeof baseLoraRef === "string" ? baseLoraRef : null,
     submittedBaseLora: typeof baseLora === "string" ? baseLora : null,
     submittedProjectPath: task.input_path ?? "",
     createdAt: task.created_at,
