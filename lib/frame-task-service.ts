@@ -153,6 +153,23 @@ function phaseLabel(phase: TaskPhase) {
 export function resolveProjectPath(projectPath: string) {
   const trimmed = projectPath.trim();
   const normalizedInput = toPosix(stripLeadingSlash(trimmed));
+  const frameProjectsPrefix = "OSS/frame-projects/";
+
+  if (normalizedInput.startsWith(frameProjectsPrefix)) {
+    const storageRoot = normalize(join(getTestDataOssRoot(), "frame-storage", "projects"));
+    const rest = stripLeadingSlash(normalizedInput.slice(frameProjectsPrefix.length));
+    const absPath = normalize(join(storageRoot, rest));
+
+    if (!absPath.startsWith(storageRoot)) {
+      throw new Error("project_path 超出 frame-projects 允许目录");
+    }
+
+    return {
+      absoluteProjectPath: absPath,
+      relativeProjectPath: `OSS/frame-projects/${rest}`,
+    };
+  }
+
   const testPrefix = "OSS/test_data/Projects/";
 
   if (normalizedInput.startsWith(testPrefix)) {

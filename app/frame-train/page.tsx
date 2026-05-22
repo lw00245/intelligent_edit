@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { getFrameTask } from "@/lib/mock-data";
 import { FrameDataPreview } from "@/components/frame-image-viewer";
@@ -12,17 +13,31 @@ type FrameTrainPageProps = {
 export default async function FrameTrainPage({ searchParams }: FrameTrainPageProps) {
   const params = (await searchParams) ?? {};
   const taskId = typeof params.task === "string" ? params.task : undefined;
+  const draftId = typeof params.draft === "string" ? params.draft : undefined;
   const task = getFrameTask(taskId);
   const isHistoryMode = Boolean(taskId);
+  const isDraftMode = Boolean(draftId);
+
+  if (!taskId && !draftId) {
+    redirect("/frame-workspace");
+  }
 
   return (
     <DashboardShell
       active="frame"
-      title={isHistoryMode ? `插帧任务 · ${task?.name}` : "新建插帧任务"}
+      title={
+        isHistoryMode
+          ? `插帧任务 · ${task?.name}`
+          : isDraftMode
+            ? "插帧任务 · 导入预览"
+            : "插帧任务"
+      }
       subtitle={
         isHistoryMode
           ? "当前为历史插帧任务回填视图，项目名称、角色模型、分镜信息和上传路径均已带入。"
-          : "从插帧任务列表点击新建任务进入此页，当前阶段先保持页面清爽并完成基本联动。"
+          : isDraftMode
+            ? "由工作区 ZIP 导入，字段已自动解析；确认后可开始插帧。详情页布局与历史任务一致。"
+            : "插帧任务配置与预览。"
       }
       action={(
         <Link href="/frame-list" className="secondary-button">
@@ -40,7 +55,7 @@ export default async function FrameTrainPage({ searchParams }: FrameTrainPagePro
             <h2 className="card-title" style={{ margin: "10px 0 0", fontSize: 24 }}>任务配置</h2>
           </div>
         </div>
-        <FrameTrainForm task={task} taskId={taskId} />
+        <FrameTrainForm task={task} taskId={taskId} draftId={draftId} />
       </section>
 
       <section className="panel">

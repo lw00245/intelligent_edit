@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { FrameTask } from "@/lib/mock-data";
+import { loadFrameImportDraft } from "@/lib/frame-workspace/draft-client";
 
 function normalizeProjectPath(v: string) {
   return v.replace(/^\/+/, "").trim();
@@ -21,7 +22,10 @@ function toProjectPath(pathOrFolder: string) {
   if (!normalized) {
     return "";
   }
-  if (normalized.startsWith("OSS/test_data/Projects/")) {
+  if (
+    normalized.startsWith("OSS/frame-projects/") ||
+    normalized.startsWith("OSS/test_data/Projects/")
+  ) {
     return `/${normalized}`;
   }
   if (normalized.includes("/")) {
@@ -70,7 +74,15 @@ function labelFromModelPath(pathLike: string) {
   return parts[parts.length - 1] || normalized;
 }
 
-export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskId?: string }) {
+export function FrameTrainForm({
+  task,
+  taskId,
+  draftId,
+}: {
+  task: FrameTask | null;
+  taskId?: string;
+  draftId?: string;
+}) {
   const [taskName, setTaskName] = useState(task?.name ?? "");
   const [baseLora, setBaseLora] = useState(task?.model ?? "");
   const [uploadPath, setUploadPath] = useState(task?.uploadPath ?? "");
@@ -83,7 +95,28 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
   const [roleModelOptions, setRoleModelOptions] = useState<RoleModelOption[]>([]);
 
   useEffect(() => {
-    if (!taskId) {
+    if (!draftId) {
+      return;
+    }
+
+    const draft = loadFrameImportDraft(draftId);
+    if (!draft) {
+      return;
+    }
+
+    setTaskName(draft.taskName);
+    setEpisode(draft.episode);
+    setScene(draft.scene);
+    setShot(draft.shot);
+    setLayer(draft.layer);
+    setUploadPath(draft.projectPath);
+    window.dispatchEvent(new CustomEvent("frame-preview-set-project", {
+      detail: { projectPath: normalizeProjectPath(toProjectPath(draft.projectPath)) },
+    }));
+  }, [draftId]);
+
+  useEffect(() => {
+    if (!taskId || draftId) {
       return;
     }
 
@@ -300,26 +333,33 @@ export function FrameTrainForm({ task, taskId }: { task: FrameTask | null; taskI
         </div>
       </div>
 
-      <div className="field">
-        <label htmlFor="upload-path">文件上传路径</label>
-        <input
-          id="frame-file-upload"
-          type="file"
-          multiple
-          style={{ display: "none" }}
-          onChange={(e) => {
-            void uploadFolder(e.target.files);
-            e.currentTarget.value = "";
-          }}
-          {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
-        />
-        <div className="row-between" style={{ alignItems: "stretch" }}>
-          <input id="upload-path" className="input" style={{ flex: 1 }} value="" readOnly />
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <label htmlFor="frame-file-upload" className="secondary-button">{isUploading ? "上传中..." : "上传文件"}</label>
+      {!draftId && (
+        <div className="field">
+          <label htmlFor="upload-path">文件上传路径</label>
+          <input
+            id="frame-file-upload"
+            type="file"
+            multiple
+            style={{ display: "none" }}
+            onChange={(e) => {
+              void uploadFolder(e.target.files);
+              e.currentTarget.value = "";
+            }}
+            {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
+          />
+          <div className="row-between" style={{ alignItems: "stretch" }}>
+            <input id="upload-path" className="input" style={{ flex: 1 }} value="" readOnly />
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label htmlFor="frame-file-upload" className="secondary-button">{isUploading ? "上传中..." : "上传文件"}</label>
+            </div>
           </div>
         </div>
-      </div>
+      )}
+      {draftId && (
+        <p className="muted" style={{ margin: 0 }}>
+          素材已由工作区 ZIP 导入，如需更换请返回工作区重新上传。
+        </p>
+      )}
 
       <div className="fields-grid compact" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr auto", alignItems: "flex-end" }}>
         <div className="field">

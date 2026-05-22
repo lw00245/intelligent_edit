@@ -24,6 +24,17 @@ function parseProjectMeta(pathLike: string) {
     rawParts[rawParts.length - 1]?.toLowerCase() === "original_images"
       ? rawParts.slice(0, -1)
       : rawParts;
+  const frameProjectsIdx = parts.findIndex((part) => part.toLowerCase() === "frame-projects");
+  if (frameProjectsIdx >= 0 && parts.length >= frameProjectsIdx + 7) {
+    return {
+      projectName: parts[frameProjectsIdx + 2] ?? "",
+      episode: parts[frameProjectsIdx + 3] ?? "",
+      scene: parts[frameProjectsIdx + 4] ?? "",
+      shot: parts[frameProjectsIdx + 5] ?? "",
+      layer: parts[frameProjectsIdx + 6] ?? "",
+    };
+  }
+
   const projectsIdx = parts.findIndex((part) => part.toLowerCase() === "projects");
   if (projectsIdx >= 0 && parts.length >= projectsIdx + 8) {
     return {
