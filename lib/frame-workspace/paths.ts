@@ -4,6 +4,7 @@ import { getTestDataOssRoot } from "@/lib/project-paths";
 /** 逻辑前缀（API / 预览用） */
 export const FRAME_WORKSPACE_LOGICAL_PREFIX = "OSS/frame-workspace/";
 export const FRAME_PROJECTS_LOGICAL_PREFIX = "OSS/frame-projects/";
+export const OSS_PROJECTS_LOGICAL_PREFIX = "OSS/Projects/";
 
 export function getFrameStorageRoot() {
   return normalize(join(getTestDataOssRoot(), "frame-storage"));
@@ -17,6 +18,10 @@ export function getProjectsAbsRoot(userId: number) {
   return normalize(join(getFrameStorageRoot(), "projects", String(userId)));
 }
 
+export function getOssProjectsAbsRoot(userId: number) {
+  return normalize(join(getTestDataOssRoot(), "Projects", String(userId)));
+}
+
 export function toLogicalWorkspacePath(userId: number, relativePath: string) {
   const rel = normalizeRelativePath(relativePath);
   return rel ? `${FRAME_WORKSPACE_LOGICAL_PREFIX}${userId}/${rel}` : `${FRAME_WORKSPACE_LOGICAL_PREFIX}${userId}`;
@@ -28,6 +33,11 @@ export function toLogicalProjectPath(
 ) {
   const { taskName, episode, scene, shot, layer } = segments;
   return `${FRAME_PROJECTS_LOGICAL_PREFIX}${userId}/${taskName}/${episode}/${scene}/${shot}/${layer}`;
+}
+
+export function toLogicalOssProjectPath(userId: number, relativePath: string) {
+  const rel = normalizeRelativePath(relativePath);
+  return rel ? `${OSS_PROJECTS_LOGICAL_PREFIX}${userId}/${rel}` : `${OSS_PROJECTS_LOGICAL_PREFIX}${userId}`;
 }
 
 export function normalizeRelativePath(pathLike: string) {

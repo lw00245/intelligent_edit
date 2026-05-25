@@ -42,9 +42,6 @@ export default function LoginPage() {
         <div className="brand-mark" style={{ margin: "0 auto", display: "flex" }}>IE</div>
         <p className="eyebrow" style={{ marginTop: 18, textAlign: "center" }}>Intelligent&nbsp;Edit</p>
         <h1 className="display-title">动画智能插帧平台</h1>
-        <p className="supporting-text">
-          登录后进入插帧任务列表。角色训练为可选前置步骤，可在侧边栏随时进入。
-        </p>
 
         {error && (
           <div style={{ color: "#dc2626", fontSize: 14, marginTop: 12, padding: "8px 12px", background: "#fef2f2", borderRadius: 8 }}>

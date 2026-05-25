@@ -24,6 +24,7 @@ function toProjectPath(pathOrFolder: string) {
   }
   if (
     normalized.startsWith("OSS/frame-projects/") ||
+    normalized.startsWith("OSS/Projects/") ||
     normalized.startsWith("OSS/test_data/Projects/")
   ) {
     return `/${normalized}`;
@@ -357,7 +358,7 @@ export function FrameTrainForm({
       )}
       {draftId && (
         <p className="muted" style={{ margin: 0 }}>
-          素材已由工作区 ZIP 导入，如需更换请返回工作区重新上传。
+          素材已由工作区导入，如需更换请返回工作区重新上传。
         </p>
       )}
 

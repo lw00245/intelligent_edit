@@ -11,14 +11,18 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { parseFrameZipFileName } from "@/lib/frame-workspace/parse-zip-name";
 import { saveFrameImportDraft } from "@/lib/frame-workspace/draft-client";
-import { todayDateSegment } from "@/lib/frame-workspace/paths";
 import type { FrameWorkspaceEntry, FrameWorkspaceManifest } from "@/lib/frame-workspace/types";
 import {
+  IconActionDelete,
+  IconActionNewFolder,
+  IconActionNewProject,
+  IconActionUploadFolder,
   IconChevron,
+  IconFile,
   IconFolder,
   IconFolderSmall,
+  IconProject,
   IconNavBack,
   IconNavForward,
   IconNavRefresh,
@@ -71,7 +75,7 @@ async function fetchDirEntries(path: string) {
 
 export function FrameWorkspaceBrowser() {
   const router = useRouter();
-  const zipInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const newFolderInputRef = useRef<HTMLInputElement>(null);
 
   const [currentPath, setCurrentPath] = useState("");
@@ -101,8 +105,10 @@ export function FrameWorkspaceBrowser() {
   const [inlineFolderName, setInlineFolderName] = useState("新建文件夹");
   const [isCreating, setIsCreating] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [zipPreview, setZipPreview] = useState<ReturnType<typeof parseFrameZipFileName> | null>(null);
-  const [selectedZip, setSelectedZip] = useState<File | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedFolderFiles, setSelectedFolderFiles] = useState<File[]>([]);
+  const [selectedFolderRootName, setSelectedFolderRootName] = useState("");
+  const [uploadedOssPath, setUploadedOssPath] = useState("");
   const [importOpen, setImportOpen] = useState(false);
 
   const segments = useMemo(() => pathToSegments(currentPath), [currentPath]);
@@ -141,8 +147,15 @@ export function FrameWorkspaceBrowser() {
     return items;
   }, [segments]);
 
-  const dirs = useMemo(() => entries.filter((e) => e.type === "dir"), [entries]);
+  const dirs = useMemo(() => entries.filter((e) => e.type === "dir" || e.type === "project"), [entries]);
   const zips = useMemo(() => entries.filter((e) => e.type === "zip"), [entries]);
+  const files = useMemo(() => entries.filter((e) => e.type === "file"), [entries]);
+
+  const currentFolderName = segments[segments.length - 1] ?? "";
+  const currentParentPath = segments.slice(0, -1).join("/");
+
+  const isCurrentProject = manifest?.projectType === "frame-interpolation";
+  const currentProjectName = manifest?.projectName || currentFolderName;
 
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < pathHistory.length - 1;
@@ -239,7 +252,7 @@ export function FrameWorkspaceBrowser() {
     });
     try {
       const data = await fetchDirEntries(nodePath);
-      const names = (data.entries ?? []).filter((e) => e.type === "dir").map((e) => e.name);
+      const names = (data.entries ?? []).filter((e) => e.type === "dir" || e.type === "project").map((e) => e.name);
       syncNavChildren(nodePath, names);
     } catch {
       setNavRoot((root) => {
@@ -327,6 +340,37 @@ export function FrameWorkspaceBrowser() {
     setSelectedKey(null);
   };
 
+  const createFrameProject = async () => {
+    const defaultName = `插帧项目-${new Date().toISOString().slice(0, 10)}`;
+    const rawName = window.prompt("请输入插帧项目名称", defaultName);
+    const name = rawName?.trim();
+    if (!name) return;
+
+    setIsCreating(true);
+    setError("");
+    try {
+      const resp = await fetch("/api/frame-workspace/create-project", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parent_path: currentPath, name }),
+      });
+      const data = (await resp.json()) as { path?: string; error?: string; detail?: string };
+      if (!resp.ok) {
+        throw new Error(data.detail || data.error || "创建插帧项目失败");
+      }
+      await loadTree(currentPath);
+      await loadNavNode(currentPath);
+      if (typeof data.path === "string") {
+        setSelectedKey(`project:${name}`);
+        navigateTo(data.path);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   const onNewFolderKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -338,50 +382,87 @@ export function FrameWorkspaceBrowser() {
     }
   };
 
-  const onZipSelected = (file: File | null) => {
-    setSelectedZip(file);
-    setImportOpen(Boolean(file));
-    if (!file) {
-      setZipPreview(null);
+  const deleteCurrentFolder = async () => {
+    if (!currentPath) {
+      setError("不能删除工作区根目录");
       return;
     }
-    setZipPreview(parseFrameZipFileName(file.name));
+
+    const ok = window.confirm(`确定删除文件夹「${currentFolderName}」吗？该操作会删除当前路径及其所有子路径。`);
+    if (!ok) return;
+
+    setIsDeleting(true);
+    setError("");
+    try {
+      const resp = await fetch("/api/frame-workspace/delete-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: currentPath }),
+      });
+      const data = (await resp.json()) as { parentPath?: string; error?: string; detail?: string };
+      if (!resp.ok) {
+        throw new Error(data.detail || data.error || "删除失败");
+      }
+      setSelectedKey(null);
+      navigateTo(data.parentPath ?? currentParentPath);
+      await loadNavNode(data.parentPath ?? currentParentPath);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
-  const uploadZip = async () => {
-    if (!selectedZip) {
-      setError("请先选择 ZIP 文件");
+  const onFolderSelected = (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    setSelectedFolderFiles(files);
+    setUploadedOssPath("");
+    setImportOpen(files.length > 0);
+
+    const firstPath = files[0]?.webkitRelativePath || files[0]?.name || "";
+    setSelectedFolderRootName(firstPath.split("/")[0] || "");
+  };
+
+  const getUploadRelativePath = (file: File) => {
+    const rawPath = file.webkitRelativePath || file.name;
+    const parts = rawPath.split("/").filter(Boolean);
+    return parts.length > 1 ? parts.slice(1).join("/") : file.name;
+  };
+
+  const uploadFolder = async () => {
+    if (selectedFolderFiles.length === 0) {
+      setError("请先选择要上传的文件夹");
       return;
     }
-    const preview = parseFrameZipFileName(selectedZip.name);
-    if (!preview.ok) {
-      setError(preview.error);
+
+    if (!isCurrentProject) {
+      setError("请先进入一个插帧项目，再导入文件夹");
       return;
     }
 
     setIsUploading(true);
     setError("");
+    setUploadedOssPath("");
     try {
       const form = new FormData();
       form.append("workspace_path", currentPath);
-      form.append("file", selectedZip);
+      for (const file of selectedFolderFiles) {
+        form.append("files", file);
+        form.append("relative_paths", getUploadRelativePath(file));
+      }
 
-      const resp = await fetch("/api/frame-workspace/upload-zip", {
+      const resp = await fetch("/api/frame-workspace/upload-folder", {
         method: "POST",
         body: form,
       });
       const data = (await resp.json()) as {
         import_id?: string;
+        workspace_path?: string;
+        logical_workspace_path?: string;
         project_path?: string;
-        parsed?: {
-          taskName: string;
-          roleCardName: string;
-          episode: string;
-          scene: string;
-          shot: string;
-          layer: string;
-        };
+        oss_path?: string;
         saved_files?: number;
+        manifest?: FrameWorkspaceManifest;
         error?: string;
         detail?: string;
       };
@@ -390,27 +471,27 @@ export function FrameWorkspaceBrowser() {
         throw new Error(data.detail || data.error || "上传失败");
       }
 
-      const importId = data.import_id ?? "";
-      const projectPath = data.project_path ?? "";
-      const parsed = data.parsed;
-      if (!importId || !projectPath || !parsed) {
-        throw new Error("导入响应不完整");
-      }
+      setUploadedOssPath(data.oss_path ?? "");
+      setSelectedFolderFiles([]);
+      setSelectedFolderRootName("");
+      await loadTree(currentPath);
 
+      const importId = data.import_id ?? `${Date.now()}`;
+      const projectPath = data.project_path ?? manifest?.projectPath ?? "";
       saveFrameImportDraft({
         importId,
-        workspacePath: logicalPath,
+        workspacePath: data.logical_workspace_path ?? data.workspace_path ?? currentPath,
         projectPath,
-        taskName: parsed.taskName,
-        roleCardName: parsed.roleCardName,
-        episode: parsed.episode,
-        scene: parsed.scene,
-        shot: parsed.shot,
-        layer: parsed.layer,
-        savedFiles: data.saved_files ?? 0,
+        taskName: currentProjectName || selectedFolderRootName || "插帧项目",
+        roleCardName: "",
+        episode: "",
+        scene: "",
+        shot: "",
+        layer: "",
+        savedFiles: data.saved_files ?? selectedFolderFiles.length,
         importedAt: new Date().toISOString(),
+        source: "folder-upload",
       });
-
       router.push(`/frame-train?draft=${encodeURIComponent(importId)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -431,10 +512,39 @@ export function FrameWorkspaceBrowser() {
       scene: manifest.parsed.scene,
       shot: manifest.parsed.shot,
       layer: manifest.parsed.layer,
-      savedFiles: manifest.savedFiles,
-      importedAt: manifest.importedAt,
+      savedFiles: manifest.savedFiles ?? 0,
+      importedAt: manifest.importedAt ?? new Date().toISOString(),
+      source: manifest.source ?? "zip-import",
     });
     router.push(`/frame-train?draft=${encodeURIComponent(manifest.importId)}`);
+  };
+
+  const enterTrainingFromProject = (entry: FrameWorkspaceEntry) => {
+    if (entry.type !== "project" || !entry.project?.projectPath) {
+      setError("当前项目信息不完整，请先进入项目或刷新后重试");
+      return;
+    }
+
+    const importId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `project-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    saveFrameImportDraft({
+      importId,
+      workspacePath: entry.project.workspacePath || joinPath(currentPath, entry.name),
+      projectPath: entry.project.projectPath,
+      taskName: entry.project.projectName || entry.name,
+      roleCardName: "",
+      episode: "",
+      scene: "",
+      shot: "",
+      layer: "",
+      savedFiles: entry.project.originalImagesCount ?? 0,
+      importedAt: new Date().toISOString(),
+      source: "project",
+    });
+    router.push(`/frame-train?draft=${encodeURIComponent(importId)}`);
   };
 
   const renderNavNode = (node: NavNode, depth: number) => {
@@ -483,128 +593,156 @@ export function FrameWorkspaceBrowser() {
     typeLabel: string,
     icon: ReactNode,
     onOpen: () => void,
-    disabled?: boolean
+    disabled?: boolean,
+    action?: ReactNode
   ) => {
     const isSelected = selectedKey === key;
+    const isProjectItem = key.startsWith("project:");
+    const itemClassName = isProjectItem ? " is-project-item" : "";
+    const disabledClassName = disabled ? " is-disabled" : "";
+    const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+      if (disabled || e.key !== "Enter") return;
+      e.preventDefault();
+      onOpen();
+    };
+
     if (viewMode === "icons") {
       return (
-        <button
+        <div
           key={key}
-          type="button"
-          className={`fe-icon-item ${isSelected ? "is-selected" : ""}`}
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          aria-disabled={disabled}
+          className={`fe-icon-item${itemClassName}${disabledClassName} ${isSelected ? "is-selected" : ""}`}
           onClick={() => setSelectedKey(key)}
           onDoubleClick={() => {
             if (!disabled) onOpen();
           }}
-          disabled={disabled}
+          onKeyDown={handleKeyDown}
         >
           <div className="fe-icon-thumb">{icon}</div>
           <span className="fe-icon-label" title={name}>
             {name}
           </span>
-        </button>
+          {action && <div className="fe-item-actions">{action}</div>}
+        </div>
       );
     }
 
     return (
-      <button
+      <div
         key={key}
-        type="button"
-        className={`fe-details-row ${isSelected ? "is-selected" : ""}`}
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
+        className={`fe-details-row${itemClassName}${disabledClassName} ${isSelected ? "is-selected" : ""}`}
         onClick={() => setSelectedKey(key)}
         onDoubleClick={() => {
           if (!disabled) onOpen();
         }}
-        disabled={disabled}
+        onKeyDown={handleKeyDown}
       >
         <span className="fe-col-name">
           <span className="fe-row-icon">{icon}</span>
           {name}
         </span>
         <span className="fe-col-type">{typeLabel}</span>
-        <span className="fe-col-date">—</span>
-      </button>
+        <span className="fe-col-date">{action ?? "—"}</span>
+      </div>
     );
   };
 
   return (
     <div className="fe-shell" onClick={() => setSelectedKey(null)}>
       <div className="fe-chrome" onClick={(e) => e.stopPropagation()}>
-        <header className="fe-page-head">
-          <Link href="/frame-list" className="fe-back-link">
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M15 6l-6 6l6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            插帧任务列表
-          </Link>
-          <div className="fe-page-head-copy">
-            <h1 className="fe-page-title">新建插帧工作区</h1>
-            <p className="fe-page-desc">创建目录并导入 ZIP，完成后进入插帧详情页配置任务</p>
-          </div>
-        </header>
-
         <div className="fe-toolbar">
-        <div className="fe-toolbar-nav">
-          <button type="button" className="fe-icon-btn" title="后退" disabled={!canGoBack} onClick={goBack}>
-            <IconNavBack />
-          </button>
-          <button type="button" className="fe-icon-btn" title="前进" disabled={!canGoForward} onClick={goForward}>
-            <IconNavForward />
-          </button>
-          <button type="button" className="fe-icon-btn" title="向上" disabled={!canGoUp} onClick={goUp}>
-            <IconNavUp />
-          </button>
-          <button type="button" className="fe-icon-btn" title="刷新" onClick={() => void loadTree(currentPath)}>
-            <IconNavRefresh />
-          </button>
+          <div className="fe-toolbar-nav">
+            <button type="button" className="fe-icon-btn" title="后退" disabled={!canGoBack} onClick={goBack}>
+              <IconNavBack />
+            </button>
+            <button type="button" className="fe-icon-btn" title="前进" disabled={!canGoForward} onClick={goForward}>
+              <IconNavForward />
+            </button>
+            <button type="button" className="fe-icon-btn" title="向上" disabled={!canGoUp} onClick={goUp}>
+              <IconNavUp />
+            </button>
+            <button type="button" className="fe-icon-btn" title="刷新" onClick={() => void loadTree(currentPath)}>
+              <IconNavRefresh />
+            </button>
+          </div>
+          <span className="fe-toolbar-divider" aria-hidden="true" />
+          <div className="fe-toolbar-actions">
+            <Link href="/frame-list" className="secondary-button fe-action-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 6l-6 6l6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              返回列表
+            </Link>
+            <button
+              type="button"
+              className="secondary-button fe-action-btn"
+              onClick={startInlineNewFolder}
+              disabled={isCreating || inlineNewFolder}
+            >
+              <IconActionNewFolder />
+              新建文件夹
+            </button>
+            <button
+              type="button"
+              className="secondary-button fe-action-btn fe-project-action-btn"
+              onClick={() => void createFrameProject()}
+              disabled={isCreating}
+            >
+              <IconActionNewProject />
+              新建插帧项目
+            </button>
+            <button
+              type="button"
+              className="secondary-button danger-button fe-action-btn"
+              onClick={() => void deleteCurrentFolder()}
+              disabled={!currentPath || isDeleting}
+              title={currentPath ? `删除文件夹「${currentFolderName}」` : "不能删除工作区根目录"}
+            >
+              <IconActionDelete />
+              删除文件夹
+            </button>
+            <button
+              type="button"
+              className="primary-button fe-action-btn"
+              onClick={() => folderInputRef.current?.click()}
+              disabled={!isCurrentProject}
+              title={isCurrentProject ? "导入素材到 original_images" : "请先进入一个插帧项目"}
+            >
+              <IconActionUploadFolder />
+              导入文件夹
+            </button>
+          </div>
+          <div className="fe-view-toggle" role="group" aria-label="视图">
+            <button
+              type="button"
+              className={`fe-icon-btn ${viewMode === "icons" ? "is-active" : ""}`}
+              title="大图标"
+              onClick={() => setViewMode("icons")}
+            >
+              <IconViewGrid />
+            </button>
+            <button
+              type="button"
+              className={`fe-icon-btn ${viewMode === "details" ? "is-active" : ""}`}
+              title="详细信息"
+              onClick={() => setViewMode("details")}
+            >
+              <IconViewList />
+            </button>
+          </div>
         </div>
-        <span className="fe-toolbar-divider" aria-hidden="true" />
-        <div className="fe-toolbar-actions">
-          <button
-            type="button"
-            className="secondary-button fe-action-btn"
-            onClick={startInlineNewFolder}
-            disabled={isCreating || inlineNewFolder}
-          >
-            新建文件夹
-          </button>
-          <button
-            type="button"
-            className="secondary-button fe-action-btn"
-            onClick={() => {
-              const today = todayDateSegment();
-              void commitNewFolder(today);
-            }}
-            disabled={isCreating}
-          >
-            今日日期
-          </button>
-          <button
-            type="button"
-            className="primary-button fe-action-btn"
-            onClick={() => zipInputRef.current?.click()}
-          >
-            导入 ZIP
-          </button>
-        </div>
-        <div className="fe-view-toggle" role="group" aria-label="视图">
-          <button
-            type="button"
-            className={`fe-icon-btn ${viewMode === "icons" ? "is-active" : ""}`}
-            title="大图标"
-            onClick={() => setViewMode("icons")}
-          >
-            <IconViewGrid />
-          </button>
-          <button
-            type="button"
-            className={`fe-icon-btn ${viewMode === "details" ? "is-active" : ""}`}
-            title="详细信息"
-            onClick={() => setViewMode("details")}
-          >
-            <IconViewList />
-          </button>
-        </div>
+
+        <div className={`fe-project-strip ${isCurrentProject ? "is-project" : ""}`}>
+          <div>
+            <strong>{isCurrentProject ? `当前插帧项目：${currentProjectName}` : "当前为普通文件夹"}</strong>
+            <span>{isCurrentProject ? `素材会覆盖写入 original_images · ${manifest?.originalImagesCount ?? 0} 张图片` : "用于整理路径；请点击「新建插帧项目」后再导入素材。"}</span>
+          </div>
+          <span className={`fe-project-pill ${isCurrentProject ? "ready" : "plain"}`}>{isCurrentProject ? "Project Ready" : "Folder"}</span>
         </div>
 
         <div className="fe-address">
@@ -698,11 +836,27 @@ export function FrameWorkspaceBrowser() {
             {!loading &&
               dirs.map((entry) =>
                 renderItemRow(
-                  `dir:${entry.name}`,
+                  `${entry.type}:${entry.name}`,
                   entry.name,
-                  "文件夹",
-                  viewMode === "icons" ? <IconFolder size={48} /> : <IconFolder size={20} />,
-                  () => openFolder(entry.name)
+                  entry.type === "project" ? "插帧项目" : "文件夹",
+                  entry.type === "project"
+                    ? (viewMode === "icons" ? <IconProject size={48} /> : <IconProject size={20} />)
+                    : (viewMode === "icons" ? <IconFolder size={48} /> : <IconFolder size={20} />),
+                  () => openFolder(entry.name),
+                  false,
+                  entry.type === "project" ? (
+                    <button
+                      type="button"
+                      className="fe-enter-train-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        enterTrainingFromProject(entry);
+                      }}
+                      title={`进入「${entry.project?.projectName || entry.name}」训练页`}
+                    >
+                      进入训练
+                    </button>
+                  ) : undefined
                 )
               )}
 
@@ -718,7 +872,19 @@ export function FrameWorkspaceBrowser() {
                 )
               )}
 
-            {!loading && !inlineNewFolder && dirs.length === 0 && zips.length === 0 && (
+            {!loading &&
+              files.map((entry) =>
+                renderItemRow(
+                  `file:${entry.name}`,
+                  entry.name,
+                  "文件（不支持预览）",
+                  viewMode === "icons" ? <IconFile size={48} /> : <IconFile size={20} />,
+                  () => {},
+                  true
+                )
+              )}
+
+            {!loading && !inlineNewFolder && dirs.length === 0 && zips.length === 0 && files.length === 0 && (
               <div className="fe-empty-hint">
                 <p>此文件夹为空。</p>
                 <p className="fe-muted">双击空白处，或点击「新建文件夹」开始创建目录。</p>
@@ -730,8 +896,8 @@ export function FrameWorkspaceBrowser() {
 
       <footer className="fe-statusbar">
         <span>
-          {dirs.length + zips.length + (inlineNewFolder ? 1 : 0)} 个项目
-          {manifest ? " · 已导入素材" : ""}
+          {dirs.length + zips.length + files.length + (inlineNewFolder ? 1 : 0)} 个项目
+          {isCurrentProject ? " · 插帧项目" : manifest?.importId ? " · 已导入素材" : ""}
         </span>
         <span className="fe-status-path" title={addressLabel}>
           {addressLabel}
@@ -748,10 +914,10 @@ export function FrameWorkspaceBrowser() {
         </div>
       )}
 
-      {manifest && (
+      {manifest?.importId && manifest.parsed && (
         <div className="fe-notice-bar" onClick={(e) => e.stopPropagation()}>
           <span className="badge success">
-            已导入「{manifest.parsed.taskName}」· {manifest.savedFiles} 张图
+            已导入「{manifest.parsed.taskName}」· {manifest.savedFiles ?? 0} 张图
           </span>
           <button type="button" className="text-button" onClick={goToDetailFromManifest}>
             打开插帧详情页
@@ -760,11 +926,12 @@ export function FrameWorkspaceBrowser() {
       )}
 
       <input
-        ref={zipInputRef}
+        ref={folderInputRef}
         type="file"
-        accept=".zip,application/zip"
+        multiple
         hidden
-        onChange={(e) => onZipSelected(e.target.files?.[0] ?? null)}
+        {...{ webkitdirectory: "", directory: "" }}
+        onChange={(e) => onFolderSelected(e.target.files)}
       />
 
       {importOpen && (
@@ -772,49 +939,41 @@ export function FrameWorkspaceBrowser() {
           <div className="fe-import-head">
             <div>
               <p className="eyebrow" style={{ margin: 0 }}>Import</p>
-              <h3 className="card-title" style={{ margin: "6px 0 0", fontSize: 18 }}>导入 ZIP</h3>
+              <h3 className="card-title" style={{ margin: "6px 0 0", fontSize: 18 }}>导入文件夹</h3>
             </div>
             <button
               type="button"
               className="fe-icon-btn"
               aria-label="关闭"
-              onClick={() => { setImportOpen(false); setSelectedZip(null); setZipPreview(null); }}
+              onClick={() => { setImportOpen(false); setSelectedFolderFiles([]); setSelectedFolderRootName(""); setUploadedOssPath(""); }}
             >
               ×
             </button>
           </div>
           <p className="supporting-text fe-import-hint">
-            命名规范：<code className="fe-code">任务名称_角色卡_剧集_场景_镜头_图层.zip</code>
+            文件会覆盖上传到当前插帧项目下默认建立的 <code className="fe-code">original_images</code> 路径；你可以进入该路径查看最终文件名，但不支持预览。
           </p>
-          {selectedZip && (
+          {selectedFolderRootName && (
             <p className="fe-import-file">
-              已选：<strong>{selectedZip.name}</strong>
+              已选文件夹：<strong>{selectedFolderRootName}</strong>（{selectedFolderFiles.length} 个文件）
             </p>
           )}
-          {zipPreview && (
+          {uploadedOssPath && (
             <div className="fe-import-preview">
-              {zipPreview.ok ? (
-                <ul>
-                  <li>任务：{zipPreview.parsed.taskName}</li>
-                  <li>角色卡：{zipPreview.parsed.roleCardName}</li>
-                  <li>剧集 / 场景 / 镜头 / 图层：{zipPreview.parsed.episode} / {zipPreview.parsed.scene} / {zipPreview.parsed.shot} / {zipPreview.parsed.layer}</li>
-                </ul>
-              ) : (
-                <span className="fe-error-text">{zipPreview.error}</span>
-              )}
+              <span>上传完成：{uploadedOssPath}</span>
             </div>
           )}
           <div className="fe-import-actions">
-            <button type="button" className="secondary-button" onClick={() => zipInputRef.current?.click()}>
+            <button type="button" className="secondary-button" onClick={() => folderInputRef.current?.click()}>
               重新选择
             </button>
             <button
               type="button"
               className="primary-button"
-              disabled={isUploading || !selectedZip || (zipPreview !== null && !zipPreview.ok)}
-              onClick={() => void uploadZip()}
+              disabled={isUploading || selectedFolderFiles.length === 0}
+              onClick={() => void uploadFolder()}
             >
-              {isUploading ? "导入中…" : "上传并打开详情页"}
+              {isUploading ? "上传中…" : "上传并进入训练页"}
             </button>
           </div>
         </div>

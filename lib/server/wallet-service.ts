@@ -70,7 +70,7 @@ export async function getWalletBalance(userId: number) {
 
 export async function mockRecharge(userId: number, credits: number) {
   if (isMockBillingMode()) {
-    return addMockWallet(userId, credits);
+    return addMockWallet(userId, toSafeInt(credits, 0));
   }
 
   const pool = getPool();
@@ -84,7 +84,7 @@ export async function mockRecharge(userId: number, credits: number) {
       [userId]
     );
     const current = toSafeInt(wallet.rows[0]?.balance_credits, 0);
-    const next = current + credits;
+    const next = current + toSafeInt(credits, 0);
 
     await client.query(
       `update user_wallet

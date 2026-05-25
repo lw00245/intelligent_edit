@@ -36,7 +36,7 @@ export default async function FrameTrainPage({ searchParams }: FrameTrainPagePro
         isHistoryMode
           ? "当前为历史插帧任务回填视图，项目名称、角色模型、分镜信息和上传路径均已带入。"
           : isDraftMode
-            ? "由工作区 ZIP 导入，字段已自动解析；确认后可开始插帧。详情页布局与历史任务一致。"
+            ? "由工作区项目导入，路径已自动带入；补全参数后可开始插帧。详情页布局与历史任务一致。"
             : "插帧任务配置与预览。"
       }
       action={(

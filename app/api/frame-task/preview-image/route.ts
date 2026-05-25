@@ -6,6 +6,16 @@ import { resolveProjectPath } from "@/lib/frame-task-service";
 
 export const runtime = "nodejs";
 
+function toContentType(name: string) {
+  const ext = extname(name).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".bmp") return "image/bmp";
+  if (ext === ".tga" || ext === ".targa") return "image/x-tga";
+  return "application/octet-stream";
+}
+
 export async function GET(request: NextRequest) {
   const projectPath = request.nextUrl.searchParams.get("project_path")?.trim() ?? "";
   const name = request.nextUrl.searchParams.get("name")?.trim() ?? "";
@@ -45,7 +55,7 @@ export async function GET(request: NextRequest) {
 
     return new NextResponse(buf, {
       headers: {
-        "Content-Type": "image/png",
+        "Content-Type": toContentType(name),
         "Content-Length": String(buf.length),
         "Cache-Control": "public, max-age=120",
         "Last-Modified": s.mtime.toUTCString(),

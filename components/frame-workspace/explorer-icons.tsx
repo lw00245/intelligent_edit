@@ -31,6 +31,37 @@ export function IconFolder({ size = 48 }: { size?: number }) {
   );
 }
 
+export function IconProject({ size = 48 }: { size?: number }) {
+  const uid = useId().replace(/:/g, "");
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="fe-icon-svg fe-project-svg">
+      <defs>
+        <linearGradient id={`fe-solution-shell-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#f6f8ff" />
+          <stop offset="100%" stopColor="#dfe7ff" />
+        </linearGradient>
+        <linearGradient id={`fe-solution-panel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#6678ee" />
+          <stop offset="100%" stopColor="#31489d" />
+        </linearGradient>
+        <linearGradient id={`fe-solution-node-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#8be4c1" />
+          <stop offset="100%" stopColor="#1f9d66" />
+        </linearGradient>
+      </defs>
+      <rect x="7" y="8" width="34" height="34" rx="9" fill={`url(#fe-solution-shell-${uid})`} stroke="rgba(63,86,186,0.34)" strokeWidth="1.4" />
+      <rect x="12" y="13" width="24" height="22" rx="5" fill={`url(#fe-solution-panel-${uid})`} />
+      <path d="M17 20h8M17 25h14M17 30h7" stroke="rgba(255,255,255,0.82)" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M31.2 18.2l3.6 3.6l-3.6 3.6" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="14" cy="36" r="4.4" fill={`url(#fe-solution-node-${uid})`} stroke="white" strokeWidth="1.5" />
+      <circle cx="34" cy="36" r="4.4" fill={`url(#fe-solution-node-${uid})`} stroke="white" strokeWidth="1.5" />
+      <circle cx="24" cy="8.5" r="4.4" fill={`url(#fe-solution-node-${uid})`} stroke="white" strokeWidth="1.5" />
+      <path d="M17.8 34.2l4-4.2M30.2 34.2l-4-4.2M24 13v-2.2" stroke="rgba(49,72,157,0.62)" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M22 8.5h4M24 6.5v4" stroke="white" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconZip({ size = 48 }: { size?: number }) {
   const uid = useId().replace(/:/g, "");
   return (
@@ -113,6 +144,61 @@ export function IconViewList() {
       <path d="M3 12h.01" />
       <path d="M3 18h.01" />
     </>
+  );
+}
+
+export function IconActionNewFolder() {
+  return navIcon(
+    <>
+      <path d="M3 7.5h6l1.8 2H21v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5z" />
+      <path d="M14 5v6" />
+      <path d="M11 8h6" />
+    </>
+  );
+}
+
+export function IconActionNewProject() {
+  return navIcon(
+    <>
+      <path d="M4 7.5h5.8l1.8 2H20a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4z" />
+      <path d="M16 4v6" />
+      <path d="M13 7h6" />
+      <path d="M8 14h5" />
+      <path d="M8 17h8" />
+    </>
+  );
+}
+
+export function IconActionDelete() {
+  return navIcon(
+    <>
+      <path d="M4 7h16" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M6 7l1 14h10l1-14" />
+      <path d="M9 7V4h6v3" />
+    </>
+  );
+}
+
+export function IconActionUploadFolder() {
+  return navIcon(
+    <>
+      <path d="M14 3H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7l-4-4z" />
+      <path d="M14 3v4h4" />
+      <path d="M12 17V10" />
+      <path d="M9 13l3-3 3 3" />
+    </>
+  );
+}
+
+export function IconFile({ size = 48 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="fe-icon-svg">
+      <path d="M14 6h14l8 8v28H14z" fill="rgba(71, 85, 105, 0.12)" stroke="rgba(71, 85, 105, 0.42)" strokeWidth="1.5" />
+      <path d="M28 6v9h8" fill="none" stroke="rgba(71, 85, 105, 0.42)" strokeWidth="1.5" />
+      <path d="M19 24h14M19 30h14M19 36h9" fill="none" stroke="rgba(71, 85, 105, 0.5)" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }
 

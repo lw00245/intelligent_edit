@@ -104,13 +104,13 @@ export default function FrameListPage() {
       searchValue={searchText}
       onSearchChange={setSearchText}
       title="插帧任务列表"
-      subtitle="左侧切换到此页后，可以点击新建任务进入插帧配置页，也可以从历史记录回填已有参数。"
+      subtitle="打开控制面板管理插帧项目、导入素材并发起任务，也可以从历史记录回填已有参数。"
       action={(
         <Link href="/frame-workspace" className="primary-button">
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          新建任务
+          打开控制面板
         </Link>
       )}
     >

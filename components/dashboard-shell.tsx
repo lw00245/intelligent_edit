@@ -6,8 +6,8 @@ import { LogoutButton } from "@/components/logout-button";
 
 type DashboardShellProps = {
   active: "role" | "frame" | "account";
-  title: string;
-  subtitle: string;
+  title?: string;
+  subtitle?: string;
   action?: ReactNode;
   showSearch?: boolean;
   searchValue?: string;

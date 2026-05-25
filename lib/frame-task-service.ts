@@ -154,6 +154,7 @@ export function resolveProjectPath(projectPath: string) {
   const trimmed = projectPath.trim();
   const normalizedInput = toPosix(stripLeadingSlash(trimmed));
   const frameProjectsPrefix = "OSS/frame-projects/";
+  const ossProjectsPrefix = "OSS/Projects/";
 
   if (normalizedInput.startsWith(frameProjectsPrefix)) {
     const storageRoot = normalize(join(getTestDataOssRoot(), "frame-storage", "projects"));
@@ -167,6 +168,21 @@ export function resolveProjectPath(projectPath: string) {
     return {
       absoluteProjectPath: absPath,
       relativeProjectPath: `OSS/frame-projects/${rest}`,
+    };
+  }
+
+  if (normalizedInput.startsWith(ossProjectsPrefix)) {
+    const testRoot = normalize(getTestDataOssRoot());
+    const rest = stripLeadingSlash(normalizedInput.slice(ossProjectsPrefix.length));
+    const absPath = normalize(join(testRoot, "Projects", rest));
+
+    if (!absPath.startsWith(testRoot)) {
+      throw new Error("project_path 超出 OSS Projects 允许目录");
+    }
+
+    return {
+      absoluteProjectPath: absPath,
+      relativeProjectPath: `OSS/Projects/${rest}`,
     };
   }
 

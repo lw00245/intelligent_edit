@@ -33,18 +33,19 @@ export async function GET(request: NextRequest) {
     }
 
     const entries = await readdir(previewDir, { withFileTypes: true });
-    const files = entries
+    const allFiles = entries
       .filter((item) => {
         if (!item.isFile()) {
           return false;
         }
 
         const ext = extname(item.name).toLowerCase();
-        if (ext !== ".tga" && ext !== ".targa") {
+        if (ext !== ".tga" && ext !== ".targa" && ext !== ".png" && ext !== ".jpg" && ext !== ".jpeg" && ext !== ".bmp" && ext !== ".webp") {
           return false;
         }
 
-        if (!item.name.endsWith("_fill.tga") && !item.name.endsWith("_fill.targa")) {
+        // Keep all common quantized outputs, including *_fill and *_original variants.
+        if (!/^frame_\d+_/i.test(item.name)) {
           return false;
         }
 
@@ -53,15 +54,28 @@ export async function GET(request: NextRequest) {
           return false;
         }
 
-        const frameNo = Number(match[1]);
-        if (!Number.isFinite(frameNo)) {
-          return false;
-        }
-
-        return !excludedFrames.has(frameNo);
+        return true;
       })
       .map((item) => item.name)
       .sort((a, b) => a.localeCompare(b, "zh-CN"));
+
+    const filteredFiles = allFiles.filter((name) => {
+      const match = name.match(/^frame_(\d+)_/i);
+      if (!match) {
+        return true;
+      }
+
+      const frameNo = Number(match[1]);
+      if (!Number.isFinite(frameNo)) {
+        return true;
+      }
+
+      return !excludedFrames.has(frameNo);
+    });
+
+    // Some successful tasks may only contain *_original frames that are listed in config.
+    // Fall back to the full output list instead of returning empty preview data.
+    const files = filteredFiles.length > 0 ? filteredFiles : allFiles;
 
     return NextResponse.json({ images: files });
   } catch (err) {
