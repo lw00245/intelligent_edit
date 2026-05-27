@@ -418,7 +418,7 @@ select {
 }
 
 .workspace.workspace--content-only {
-  padding: 12px 16px 16px 12px;
+  padding: 2px 16px 16px 12px;
 }
 
 .workspace--fill > .topbar {

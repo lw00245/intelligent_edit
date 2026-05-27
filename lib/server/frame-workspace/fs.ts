@@ -5,6 +5,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { parseFrameZipFileName } from "@/lib/frame-workspace/parse-zip-name";
 import type { FrameProjectManifest, FrameWorkspaceEntry, FrameWorkspaceManifest } from "@/lib/frame-workspace/types";
+import { resolveUsername } from "@/lib/server/user-context";
 import {
   getOssProjectsAbsRoot,
   getProjectsAbsRoot,
@@ -54,6 +55,7 @@ function countImageFiles(files: FolderUploadFile[]) {
 }
 
 export async function listWorkspace(userId: number, relativePath: string) {
+  const [username] = await Promise.all([resolveUsername(userId)]);
   const rel = normalizeRelativePath(relativePath);
   const root = getWorkspaceAbsRoot(userId);
   await ensureDir(root);
@@ -76,7 +78,7 @@ export async function listWorkspace(userId: number, relativePath: string) {
   }
 
   if (projectManifest) {
-    const ossProjectRoot = rel ? safeJoin(getOssProjectsAbsRoot(userId), rel.split("/")) : getOssProjectsAbsRoot(userId);
+    const ossProjectRoot = rel ? safeJoin(getOssProjectsAbsRoot(username), rel.split("/")) : getOssProjectsAbsRoot(username);
     await ensureDir(safeJoin(currentAbs, [PROJECT_ORIGINAL_DIR]));
     await ensureDir(safeJoin(ossProjectRoot, [PROJECT_ORIGINAL_DIR]));
     await ensureDir(safeJoin(ossProjectRoot, [PROJECT_RESULT_DIR]));
@@ -113,7 +115,7 @@ export async function listWorkspace(userId: number, relativePath: string) {
     }
   }
 
-  const ossRoot = getOssProjectsAbsRoot(userId);
+  const ossRoot = getOssProjectsAbsRoot(username);
   const ossProjectRel = parentProjectManifest ? parentRel : rel;
   const ossProjectRoot = ossProjectRel ? safeJoin(ossRoot, ossProjectRel.split("/")) : ossRoot;
   const ossCurrentAbs = parentProjectManifest ? safeJoin(ossProjectRoot, [PROJECT_ORIGINAL_DIR]) : ossProjectRoot;
@@ -156,7 +158,8 @@ export async function mkdirWorkspace(userId: number, parentPath: string, name: s
   await ensureDir(targetAbs);
 
   const rel = parentRel ? `${parentRel}/${segment}` : segment;
-  const ossRoot = getOssProjectsAbsRoot(userId);
+  const username = await resolveUsername(userId);
+  const ossRoot = getOssProjectsAbsRoot(username);
   const ossTargetAbs = safeJoin(ossRoot, rel.split("/"));
   await ensureDir(ossTargetAbs);
 
@@ -179,7 +182,8 @@ export async function createFrameProject(userId: number, parentPath: string, nam
   const rel = parentRel ? `${parentRel}/${segment}` : segment;
   await ensureDir(safeJoin(projectWorkspaceAbs, [PROJECT_ORIGINAL_DIR]));
 
-  const ossRoot = getOssProjectsAbsRoot(userId);
+  const username = await resolveUsername(userId);
+  const ossRoot = getOssProjectsAbsRoot(username);
   const ossProjectAbs = safeJoin(ossRoot, rel.split("/"));
   await ensureDir(safeJoin(ossProjectAbs, [PROJECT_ORIGINAL_DIR]));
   await ensureDir(safeJoin(ossProjectAbs, [PROJECT_RESULT_DIR]));
@@ -189,7 +193,7 @@ export async function createFrameProject(userId: number, parentPath: string, nam
     projectType: "frame-interpolation",
     projectName: segment,
     workspacePath: toLogicalWorkspacePath(userId, rel),
-    projectPath: toLogicalOssProjectPath(userId, rel),
+    projectPath: toLogicalOssProjectPath(username, rel),
     originalImagesCount: 0,
     createdAt: now,
     updatedAt: now,
@@ -225,7 +229,8 @@ export async function deleteWorkspaceFolder(userId: number, folderPath: string) 
 
   await rm(targetAbs, { recursive: true, force: false });
 
-  const ossRoot = getOssProjectsAbsRoot(userId);
+  const username = await resolveUsername(userId);
+  const ossRoot = getOssProjectsAbsRoot(username);
   const ossTargetAbs = safeJoin(ossRoot, rel.split("/"));
   await rm(ossTargetAbs, { recursive: true, force: true });
 
@@ -263,7 +268,8 @@ export async function uploadFolderToOssProjectPath(
     throw new Error("当前路径不是插帧项目，请先点击「新建插帧项目」");
   }
 
-  const ossRoot = getOssProjectsAbsRoot(userId);
+  const username = await resolveUsername(userId);
+  const ossRoot = getOssProjectsAbsRoot(username);
   const projectRoot = safeJoin(ossRoot, projectRel.split("/"));
   const targetRoot = safeJoin(projectRoot, [PROJECT_ORIGINAL_DIR]);
   await ensureDir(safeJoin(workspaceProjectAbs, [PROJECT_ORIGINAL_DIR]));

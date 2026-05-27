@@ -1,0 +1,154 @@
+⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
+[browser] ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx 
+[browser] ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx 
+⨯ ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  [90m426 |[0m         <[33mFrameImageViewer[0m images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  [90m427 |[0m       )}
+[31m[1m>[0m [90m428 |[0m     </>
+  [90m    |[0m       [31m[1m^[0m
+  [90m429 |[0m   );
+  [90m430 |[0m }
+  [90m431 |[0m
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx
+
+
+[browser] ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx 
+⨯ ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  [90m426 |[0m         <[33mFrameImageViewer[0m images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  [90m427 |[0m       )}
+[31m[1m>[0m [90m428 |[0m     </>
+  [90m    |[0m       [31m[1m^[0m
+  [90m429 |[0m   );
+  [90m430 |[0m }
+  [90m431 |[0m
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx
+
+
+[browser] Uncaught Error: ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx
+
+
+    at <unknown> (Error: ./components/frame-image-viewer.tsx:428:7)
+    at <unknown> (Error: (./components/frame-image-viewer.tsx:428:7)
+[browser] ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx 
+[browser] ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx 
+[browser] ./components/frame-image-viewer.tsx:428:7
+Expression expected
+  426 |         <FrameImageViewer images={filteredFiles} initialIndex={viewerIdx} onClose={() => ...
+  427 |       )}
+> 428 |     </>
+      |       ^
+  429 |   );
+  430 | }
+  431 |
+
+Parsing ecmascript source code failed
+
+Import trace:
+  Server Component:
+    ./components/frame-image-viewer.tsx
+    ./app/frame-train/page.tsx 
+⚠ Fast Refresh had to perform a full reload due to a runtime error.

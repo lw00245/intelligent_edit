@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/server/session";
+import { dbQuery } from "@/lib/server/db";
 
 const DEFAULT_USER_ID = 1;
 
@@ -19,4 +20,25 @@ export function getRequestUserId(request: NextRequest) {
   }
 
   return n;
+}
+
+/**
+ * Resolve a numeric userId to its username by querying the database.
+ * Falls back to `user_{userId}` if the user is not found.
+ * This is used to construct human-readable OSS-style paths (e.g. .../Projects/allen/...).
+ */
+export async function resolveUsername(userId: number): Promise<string> {
+  try {
+    const result = await dbQuery<{ username: string }>(
+      `SELECT username FROM users WHERE id = $1`,
+      [userId],
+    );
+    const user = result.rows[0];
+    if (user?.username) {
+      return user.username;
+    }
+  } catch {
+    // DB unavailable — fall through to numeric fallback
+  }
+  return `user_${userId}`;
 }

@@ -18,8 +18,12 @@ export function getProjectsAbsRoot(userId: number) {
   return normalize(join(getFrameStorageRoot(), "projects", String(userId)));
 }
 
-export function getOssProjectsAbsRoot(userId: number) {
-  return normalize(join(getTestDataOssRoot(), "Projects", String(userId)));
+/**
+ * OSS mirror root for a given user (by username).
+ * E.g. .../test_data/OSS/Projects/allen/
+ */
+export function getOssProjectsAbsRoot(username: string) {
+  return normalize(join(getTestDataOssRoot(), "Projects", username));
 }
 
 export function toLogicalWorkspacePath(userId: number, relativePath: string) {
@@ -35,9 +39,13 @@ export function toLogicalProjectPath(
   return `${FRAME_PROJECTS_LOGICAL_PREFIX}${userId}/${taskName}/${episode}/${scene}/${shot}/${layer}`;
 }
 
-export function toLogicalOssProjectPath(userId: number, relativePath: string) {
+/**
+ * Logical OSS project path using the username for the human-readable segment.
+ * E.g. OSS/Projects/allen/2026-05-22/my-project
+ */
+export function toLogicalOssProjectPath(username: string, relativePath: string) {
   const rel = normalizeRelativePath(relativePath);
-  return rel ? `${OSS_PROJECTS_LOGICAL_PREFIX}${userId}/${rel}` : `${OSS_PROJECTS_LOGICAL_PREFIX}${userId}`;
+  return rel ? `${OSS_PROJECTS_LOGICAL_PREFIX}${username}/${rel}` : `${OSS_PROJECTS_LOGICAL_PREFIX}${username}`;
 }
 
 export function normalizeRelativePath(pathLike: string) {

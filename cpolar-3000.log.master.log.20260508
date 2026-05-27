@@ -1,0 +1,7 @@
+time="2026-05-08T23:27:24+08:00" level=info msg="Reading configuration file /usr/local/etc/cpolar/cpolar.yml"
+time="2026-05-08T23:27:24+08:00" level=info msg="I'm Starting!"
+time="2026-05-08T23:27:24+08:00" level=info msg="Running in terminal."
+time="2026-05-08T23:27:24+08:00" level=info msg="I'm running unix-systemv."
+time="2026-05-08T23:27:24+08:00" level=debug msg="启动Worker子进程"
+time="2026-05-08T23:32:18+08:00" level=info msg="I'm Stopping!"
+time="2026-05-08T23:32:18+08:00" level=debug msg="cpolar master 进程结束"

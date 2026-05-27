@@ -334,7 +334,7 @@ export function FrameTrainForm({
         </div>
       </div>
 
-      {!draftId && (
+      {!draftId && !taskId && (
         <div className="field">
           <label htmlFor="upload-path">文件上传路径</label>
           <input
@@ -355,11 +355,6 @@ export function FrameTrainForm({
             </div>
           </div>
         </div>
-      )}
-      {draftId && (
-        <p className="muted" style={{ margin: 0 }}>
-          素材已由工作区导入，如需更换请返回工作区重新上传。
-        </p>
       )}
 
       <div className="fields-grid compact" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr auto", alignItems: "flex-end" }}>

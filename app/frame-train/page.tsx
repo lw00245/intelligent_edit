@@ -4,7 +4,6 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { getFrameTask } from "@/lib/mock-data";
 import { FrameDataPreview } from "@/components/frame-image-viewer";
 import { FrameTrainForm } from "@/components/frame-train-form";
-import { FramePreviewRefreshButton } from "@/components/frame-preview-refresh-button";
 
 type FrameTrainPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -59,14 +58,6 @@ export default async function FrameTrainPage({ searchParams }: FrameTrainPagePro
       </section>
 
       <section className="panel">
-        <div className="row-between" style={{ marginBottom: 12 }}>
-          <div>
-            <p className="eyebrow">Frame Preview</p>
-            <h2 className="card-title" style={{ margin: "10px 0 0", fontSize: 22 }}>每帧数据预览</h2>
-          </div>
-          <FramePreviewRefreshButton />
-        </div>
-
         <FrameDataPreview />
       </section>
     </DashboardShell>

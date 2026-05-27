@@ -1,0 +1,6 @@
+
+> animation-task-console@0.1.0 worker:task
+> tsx lib/server/worker/task-worker.ts
+
+[worker] started taskType=插帧 queue=task-frame concurrency=8
+[worker] started taskType=角色卡 queue=task-role concurrency=8
