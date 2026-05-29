@@ -110,6 +110,14 @@ export function FrameWorkspaceBrowser() {
   const [selectedFolderRootName, setSelectedFolderRootName] = useState("");
   const [uploadedOssPath, setUploadedOssPath] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+  const [searchKeyword, setSearchKeyword] = useState("");
+  const [searchResults, setSearchResults] = useState<Array<{
+    name: string;
+    type: FrameWorkspaceEntry["type"];
+    path: string;
+    project?: { projectName?: string; projectPath?: string; originalImagesCount?: number } | null;
+  }>>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
   const segments = useMemo(() => pathToSegments(currentPath), [currentPath]);
 
@@ -200,6 +208,30 @@ export function FrameWorkspaceBrowser() {
   useEffect(() => {
     void loadNavNode("");
   }, []);
+
+  useEffect(() => {
+    const keyword = searchKeyword.trim();
+    if (!keyword) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setIsSearching(true);
+      fetch(`/api/frame-workspace/search?q=${encodeURIComponent(keyword)}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data) => {
+          setSearchResults(Array.isArray(data.results) ? data.results : []);
+        })
+        .catch(() => {
+          setSearchResults([]);
+        })
+        .finally(() => {
+          setIsSearching(false);
+        });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchKeyword]);
 
   useEffect(() => {
     if (inlineNewFolder) {
@@ -717,6 +749,30 @@ export function FrameWorkspaceBrowser() {
               导入文件夹
             </button>
           </div>
+          <div className="fe-toolbar-search">
+            <span className="fe-toolbar-search-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16">
+                <circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M20 20l-4.2-4.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </span>
+            <input
+              className="fe-toolbar-search-input"
+              placeholder="搜索项目 / 文件夹"
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+            />
+            {searchKeyword && (
+              <button
+                type="button"
+                className="fe-toolbar-search-clear"
+                aria-label="清空搜索"
+                onClick={() => setSearchKeyword("")}
+              >
+                ×
+              </button>
+            )}
+          </div>
           <div className="fe-view-toggle" role="group" aria-label="视图">
             <button
               type="button"
@@ -779,118 +835,221 @@ export function FrameWorkspaceBrowser() {
         <main
           className="fe-content"
           onDoubleClick={(e) => {
-            if (e.target === e.currentTarget && !inlineNewFolder) {
+            if (e.target === e.currentTarget && !inlineNewFolder && !searchKeyword.trim()) {
               startInlineNewFolder();
             }
           }}
         >
-          {viewMode === "details" && (
-            <div className="fe-details-header">
-              <span>名称</span>
-              <span>类型</span>
-              <span>修改日期</span>
-            </div>
-          )}
-
-          <div className={viewMode === "icons" ? "fe-icon-grid" : "fe-details-list"}>
-            {loading && <p className="fe-empty">正在加载…</p>}
-
-            {!loading && inlineNewFolder && (
-              viewMode === "icons" ? (
-                <div className="fe-icon-item is-creating is-selected">
-                  <div className="fe-icon-thumb">
-                    <IconFolder size={48} />
-                  </div>
-                  <input
-                    ref={newFolderInputRef}
-                    className="fe-inline-rename"
-                    value={inlineFolderName}
-                    onChange={(e) => setInlineFolderName(e.target.value)}
-                    onKeyDown={onNewFolderKeyDown}
-                    onBlur={() => void commitNewFolder(inlineFolderName)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </div>
-              ) : (
-                <div className="fe-details-row is-creating is-selected">
-                  <span className="fe-col-name">
-                    <span className="fe-row-icon">
-                      <IconFolder size={20} />
-                    </span>
-                    <input
-                      ref={newFolderInputRef}
-                      className="fe-inline-rename fe-inline-rename-wide"
-                      value={inlineFolderName}
-                      onChange={(e) => setInlineFolderName(e.target.value)}
-                      onKeyDown={onNewFolderKeyDown}
-                      onBlur={() => void commitNewFolder(inlineFolderName)}
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  </span>
-                  <span className="fe-col-type">文件夹</span>
-                  <span className="fe-col-date">正在创建</span>
-                </div>
-              )
-            )}
-
-            {!loading &&
-              dirs.map((entry) =>
-                renderItemRow(
-                  `${entry.type}:${entry.name}`,
-                  entry.name,
-                  entry.type === "project" ? "插帧项目" : "文件夹",
-                  entry.type === "project"
-                    ? (viewMode === "icons" ? <IconProject size={48} /> : <IconProject size={20} />)
-                    : (viewMode === "icons" ? <IconFolder size={48} /> : <IconFolder size={20} />),
-                  () => openFolder(entry.name),
-                  false,
-                  entry.type === "project" ? (
-                    <button
-                      type="button"
-                      className="fe-enter-train-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        enterTrainingFromProject(entry);
-                      }}
-                      title={`进入「${entry.project?.projectName || entry.name}」训练页`}
-                    >
-                      进入训练
-                    </button>
-                  ) : undefined
-                )
-              )}
-
-            {!loading &&
-              zips.map((entry) =>
-                renderItemRow(
-                  `zip:${entry.name}`,
-                  entry.name,
-                  entry.parseError ? `ZIP（${entry.parseError}）` : "ZIP 压缩文件",
-                  viewMode === "icons" ? <IconZip size={48} /> : <IconZip size={20} />,
-                  () => {},
-                  true
-                )
-              )}
-
-            {!loading &&
-              files.map((entry) =>
-                renderItemRow(
-                  `file:${entry.name}`,
-                  entry.name,
-                  "文件（不支持预览）",
-                  viewMode === "icons" ? <IconFile size={48} /> : <IconFile size={20} />,
-                  () => {},
-                  true
-                )
-              )}
-
-            {!loading && !inlineNewFolder && dirs.length === 0 && zips.length === 0 && files.length === 0 && (
-              <div className="fe-empty-hint">
-                <p>此文件夹为空。</p>
-                <p className="fe-muted">双击空白处，或点击「新建文件夹」开始创建目录。</p>
+          {searchKeyword.trim() ? (
+            <>
+              <div className="fe-search-header">
+                <span>名称</span>
+                <span>类型</span>
+                <span>所在路径</span>
+                <span style={{ textAlign: "right" }}>操作</span>
               </div>
-            )}
-          </div>
+              <div className="fe-search-list">
+                {isSearching && <p className="fe-empty">正在搜索…</p>}
+                {!isSearching && searchResults.length === 0 && (
+                  <div className="fe-empty-hint">
+                    <p>未找到与「{searchKeyword.trim()}」匹配的项目。</p>
+                    <p className="fe-muted">请尝试其他关键词，或清空搜索查看全部内容。</p>
+                  </div>
+                )}
+                {!isSearching &&
+                  searchResults.map((item) => {
+                    const parentPath = item.path.split("/").slice(0, -1).join("/");
+                    const typeLabel =
+                      item.type === "project"
+                        ? "插帧项目"
+                        : item.type === "dir"
+                          ? "文件夹"
+                          : item.type === "zip"
+                            ? "ZIP 压缩文件"
+                            : "文件";
+                    const icon =
+                      item.type === "project"
+                        ? <IconProject size={20} />
+                        : item.type === "dir"
+                          ? <IconFolder size={20} />
+                          : item.type === "zip"
+                            ? <IconZip size={20} />
+                            : <IconFile size={20} />;
+                    return (
+                      <div
+                        key={`${item.type}:${item.path}`}
+                        role="button"
+                        tabIndex={0}
+                        className="fe-search-row"
+                        onClick={() => {
+                          setSearchKeyword("");
+                          navigateTo(parentPath);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            setSearchKeyword("");
+                            navigateTo(parentPath);
+                          }
+                        }}
+                      >
+                        <span className="fe-search-name">
+                          <span className="fe-row-icon">{icon}</span>
+                          <span className="fe-search-name-text" title={item.name}>{item.name}</span>
+                        </span>
+                        <span className="fe-search-type">{typeLabel}</span>
+                        <span className="fe-search-path" title={item.path}>{item.path}</span>
+                        <span className="fe-search-action">
+                          {item.type === "project" && (
+                            <button
+                              type="button"
+                              className="fe-enter-train-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (item.project) {
+                                  const importId =
+                                    typeof crypto !== "undefined" && "randomUUID" in crypto
+                                      ? crypto.randomUUID()
+                                      : `project-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+                                  saveFrameImportDraft({
+                                    importId,
+                                    workspacePath: item.project.projectName || item.path,
+                                    projectPath: item.project.projectPath || item.path,
+                                    taskName: item.project.projectName || item.name,
+                                    roleCardName: "",
+                                    episode: "",
+                                    scene: "",
+                                    shot: "",
+                                    layer: "",
+                                    savedFiles: item.project.originalImagesCount ?? 0,
+                                    importedAt: new Date().toISOString(),
+                                    source: "project",
+                                  });
+                                  router.push(`/frame-train?draft=${encodeURIComponent(importId)}`);
+                                }
+                              }}
+                              title={`进入「${item.project?.projectName || item.name}」训练页`}
+                            >
+                              进入训练
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </>
+          ) : (
+            <>
+              {viewMode === "details" && (
+                <div className="fe-details-header">
+                  <span>名称</span>
+                  <span>类型</span>
+                  <span>修改日期</span>
+                </div>
+              )}
+
+              <div className={viewMode === "icons" ? "fe-icon-grid" : "fe-details-list"}>
+                {loading && <p className="fe-empty">正在加载…</p>}
+
+                {!loading && inlineNewFolder && (
+                  viewMode === "icons" ? (
+                    <div className="fe-icon-item is-creating is-selected">
+                      <div className="fe-icon-thumb">
+                        <IconFolder size={48} />
+                      </div>
+                      <input
+                        ref={newFolderInputRef}
+                        className="fe-inline-rename"
+                        value={inlineFolderName}
+                        onChange={(e) => setInlineFolderName(e.target.value)}
+                        onKeyDown={onNewFolderKeyDown}
+                        onBlur={() => void commitNewFolder(inlineFolderName)}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </div>
+                  ) : (
+                    <div className="fe-details-row is-creating is-selected">
+                      <span className="fe-col-name">
+                        <span className="fe-row-icon">
+                          <IconFolder size={20} />
+                        </span>
+                        <input
+                          ref={newFolderInputRef}
+                          className="fe-inline-rename fe-inline-rename-wide"
+                          value={inlineFolderName}
+                          onChange={(e) => setInlineFolderName(e.target.value)}
+                          onKeyDown={onNewFolderKeyDown}
+                          onBlur={() => void commitNewFolder(inlineFolderName)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      </span>
+                      <span className="fe-col-type">文件夹</span>
+                      <span className="fe-col-date">正在创建</span>
+                    </div>
+                  )
+                )}
+
+                {!loading &&
+                  dirs.map((entry) =>
+                    renderItemRow(
+                      `${entry.type}:${entry.name}`,
+                      entry.name,
+                      entry.type === "project" ? "插帧项目" : "文件夹",
+                      entry.type === "project"
+                        ? (viewMode === "icons" ? <IconProject size={48} /> : <IconProject size={20} />)
+                        : (viewMode === "icons" ? <IconFolder size={48} /> : <IconFolder size={20} />),
+                      () => openFolder(entry.name),
+                      false,
+                      entry.type === "project" ? (
+                        <button
+                          type="button"
+                          className="fe-enter-train-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            enterTrainingFromProject(entry);
+                          }}
+                          title={`进入「${entry.project?.projectName || entry.name}」训练页`}
+                        >
+                          进入训练
+                        </button>
+                      ) : undefined
+                    )
+                  )}
+
+                {!loading &&
+                  zips.map((entry) =>
+                    renderItemRow(
+                      `zip:${entry.name}`,
+                      entry.name,
+                      entry.parseError ? `ZIP（${entry.parseError}）` : "ZIP 压缩文件",
+                      viewMode === "icons" ? <IconZip size={48} /> : <IconZip size={20} />,
+                      () => {},
+                      true
+                    )
+                  )}
+
+                {!loading &&
+                  files.map((entry) =>
+                    renderItemRow(
+                      `file:${entry.name}`,
+                      entry.name,
+                      "文件（不支持预览）",
+                      viewMode === "icons" ? <IconFile size={48} /> : <IconFile size={20} />,
+                      () => {},
+                      true
+                    )
+                  )}
+
+                {!loading && !inlineNewFolder && dirs.length === 0 && zips.length === 0 && files.length === 0 && (
+                  <div className="fe-empty-hint">
+                    <p>此文件夹为空。</p>
+                    <p className="fe-muted">双击空白处，或点击「新建文件夹」开始创建目录。</p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </main>
       </div>
 

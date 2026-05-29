@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { LogoutButton } from "@/components/logout-button";
 
 type DashboardShellProps = {
-  active: "role" | "frame" | "account";
+  active: "role" | "frame" | "account" | "help";
   title?: string;
   subtitle?: string;
   action?: ReactNode;
@@ -38,7 +38,7 @@ const navItems = [
   },
 ] as const;
 
-function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" }) {
+function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" | "help" }) {
   if (kind === "role") {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -52,6 +52,16 @@ function SidebarIcon({ kind }: { kind: "role" | "frame" | "account" }) {
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="4" y="6" width="16" height="12" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
         <path d="M8 10.5h8M8 13.5h5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === "help") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="12" y1="17" x2="12.01" y2="17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
@@ -124,15 +134,6 @@ export function DashboardShell({
         </nav>
 
         <div className="sidebar-bottom">
-          {username && (
-            <div style={{ padding: "12px 16px", fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <circle cx="12" cy="8.5" r="3.5" />
-                <path d="M6.5 19a5.5 5.5 0 0 1 11 0" strokeLinecap="round" />
-              </svg>
-              {username}
-            </div>
-          )}
           <div className="sidebar-utility-nav">
             <Link href="/account" className={`nav-link utility-link ${active === "account" ? "active" : ""}`}>
               <span className="nav-link-row">
@@ -140,8 +141,22 @@ export function DashboardShell({
                   <SidebarIcon kind="account" />
                 </span>
                 <span>
-                  <span className="nav-title">账户管理</span>
+                  <span className="nav-title">
+                    账户管理
+                    {username && <span className="nav-user-tag">{username}</span>}
+                  </span>
                   <span className="nav-caption">账号信息与偏好设置</span>
+                </span>
+              </span>
+            </Link>
+            <Link href="/help" className={`nav-link utility-link ${active === "help" ? "active" : ""}`}>
+              <span className="nav-link-row">
+                <span className="nav-icon" aria-hidden="true">
+                  <SidebarIcon kind="help" />
+                </span>
+                <span>
+                  <span className="nav-title">帮助中心</span>
+                  <span className="nav-caption">使用指南与付费说明</span>
                 </span>
               </span>
             </Link>
