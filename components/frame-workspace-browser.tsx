@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { saveFrameImportDraft } from "@/lib/frame-workspace/draft-client";
+import { parseEpisodeSceneShotLayer } from "@/lib/frame-workspace/parse-path";
 import type { FrameWorkspaceEntry, FrameWorkspaceManifest } from "@/lib/frame-workspace/types";
 import {
   IconActionDelete,
@@ -510,16 +511,19 @@ export function FrameWorkspaceBrowser() {
 
       const importId = data.import_id ?? `${Date.now()}`;
       const projectPath = data.project_path ?? manifest?.projectPath ?? "";
+      const parsed = selectedFolderRootName
+        ? parseEpisodeSceneShotLayer(selectedFolderRootName)
+        : null;
       saveFrameImportDraft({
         importId,
         workspacePath: data.logical_workspace_path ?? data.workspace_path ?? currentPath,
         projectPath,
         taskName: currentProjectName || selectedFolderRootName || "插帧项目",
         roleCardName: "",
-        episode: "",
-        scene: "",
-        shot: "",
-        layer: "",
+        episode: parsed?.episode ?? "",
+        scene: parsed?.scene ?? "",
+        shot: parsed?.shot ?? "",
+        layer: parsed?.layer ?? "",
         savedFiles: data.saved_files ?? selectedFolderFiles.length,
         importedAt: new Date().toISOString(),
         source: "folder-upload",

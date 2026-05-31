@@ -89,14 +89,21 @@ export async function GET(_request: Request, ctx: Ctx) {
   const baseLoraRef = paramsObj?.params?.base_lora_ref ?? null;
   const projectMeta = parseProjectMeta(task.input_path ?? "");
 
+  // Prefer values from params_json.params when available (they may have been parsed at submit time)
+  const submittedProjectName =
+    (paramsObj as any)?.params?.project_name || projectMeta.projectName || task.name;
+  const submittedEpisode = (paramsObj as any)?.params?.episode || projectMeta.episode;
+  const submittedScene = (paramsObj as any)?.params?.scene || projectMeta.scene;
+  const submittedShot = (paramsObj as any)?.params?.shot || projectMeta.shot;
+  const submittedLayer = (paramsObj as any)?.params?.layer || projectMeta.layer;
   const item = {
     id: task.id,
     submittedTaskName: task.name,
-    submittedProjectName: projectMeta.projectName || task.name,
-    submittedEpisode: projectMeta.episode,
-    submittedScene: projectMeta.scene,
-    submittedShot: projectMeta.shot,
-    submittedLayer: projectMeta.layer,
+    submittedProjectName,
+    submittedEpisode,
+    submittedScene,
+    submittedShot,
+    submittedLayer,
     submittedBaseLoraRef: typeof baseLoraRef === "string" ? baseLoraRef : null,
     submittedBaseLora: typeof baseLora === "string" ? baseLora : null,
     submittedProjectPath: task.input_path ?? "",

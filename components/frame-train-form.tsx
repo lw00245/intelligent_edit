@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FrameTask } from "@/lib/mock-data";
 import { loadFrameImportDraft } from "@/lib/frame-workspace/draft-client";
+import { parseEpisodeSceneShotLayer } from "@/lib/frame-workspace/parse-path";
 
 function normalizeProjectPath(v: string) {
   return v.replace(/^\/+/, "").trim();
@@ -190,16 +191,46 @@ export function FrameTrainForm({
       return;
     }
 
+    const firstPath = ((files[0] as unknown as { webkitRelativePath?: string }).webkitRelativePath || files[0].name).replace(/\\/g, "/");
+    const rootFolderName = firstPath.split("/")[0] || "";
+
+    // 尝试从文件夹名解析 episode / scene / shot / layer
+    let effectiveTaskName = taskName.trim();
+    let effectiveEpisode = episode.trim();
+    let effectiveScene = scene.trim();
+    let effectiveShot = shot.trim();
+    let effectiveLayer = layer.trim();
+
+    if (rootFolderName) {
+      const parsed = parseEpisodeSceneShotLayer(rootFolderName);
+      if (parsed) {
+        effectiveTaskName = rootFolderName;
+        effectiveEpisode = parsed.episode;
+        effectiveScene = parsed.scene;
+        effectiveShot = parsed.shot;
+        effectiveLayer = parsed.layer;
+        // 同步更新 UI，让用户看到自动填充结果
+        setTaskName(rootFolderName);
+        setEpisode(parsed.episode);
+        setScene(parsed.scene);
+        setShot(parsed.shot);
+        setLayer(parsed.layer);
+      } else {
+        effectiveTaskName = rootFolderName;
+        setTaskName(rootFolderName);
+      }
+    }
+
     setIsUploading(true);
     try {
       const form = new FormData();
       let hasFolderStructure = false;
 
-      form.append("task_name", taskName.trim());
-      form.append("episode", episode.trim());
-      form.append("scene", scene.trim());
-      form.append("shot", shot.trim());
-      form.append("layer", layer.trim());
+      form.append("task_name", effectiveTaskName);
+      form.append("episode", effectiveEpisode);
+      form.append("scene", effectiveScene);
+      form.append("shot", effectiveShot);
+      form.append("layer", effectiveLayer);
 
       Array.from(files).forEach((file) => {
         const relativePath = ((file as unknown as { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, "/");
@@ -214,7 +245,7 @@ export function FrameTrainForm({
         throw new Error("请使用文件夹上传，不要单独选择文件");
       }
 
-      if (!taskName.trim() || !episode.trim() || !scene.trim() || !shot.trim() || !layer.trim()) {
+      if (!effectiveTaskName || !effectiveEpisode || !effectiveScene || !effectiveShot || !effectiveLayer) {
         throw new Error("任务名称、剧集、场景、镜头、图层不能为空");
       }
 

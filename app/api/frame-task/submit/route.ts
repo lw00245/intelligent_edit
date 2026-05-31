@@ -14,6 +14,29 @@ type SubmitBody = {
   base_lora?: string | null;
 };
 
+function parseProjectMetaFromPath(pathLike: string) {
+  const normalized = String(pathLike || "").replace(/\\/g, "/").replace(/^\/+/, "").trim();
+  if (!normalized) {
+    return { projectName: "", episode: "", scene: "", shot: "", layer: "" };
+  }
+
+  const parts = normalized.split("/").filter(Boolean);
+  // If path ends with original_images, drop it
+  const tail = parts[parts.length - 1]?.toLowerCase() === "original_images" ? parts.slice(0, -1) : parts;
+
+  if (tail.length >= 5) {
+    return {
+      projectName: tail[tail.length - 5] ?? "",
+      episode: tail[tail.length - 4] ?? "",
+      scene: tail[tail.length - 3] ?? "",
+      shot: tail[tail.length - 2] ?? "",
+      layer: tail[tail.length - 1] ?? "",
+    };
+  }
+
+  return { projectName: "", episode: "", scene: "", shot: "", layer: "" };
+}
+
 function parseFrameNumberFromName(name: string): number | null {
   const noExt = name.replace(/\.[^.]+$/, "").trim();
   if (!noExt) {
@@ -93,11 +116,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const projectMeta = parseProjectMetaFromPath(imageResult.projectPath);
+
     const paramsJson = {
       task_type: "pipeline",
       task_name: finalTaskName,
       params: {
         project_path: imageResult.absoluteProjectPath,
+        project_name: projectMeta.projectName,
+        episode: projectMeta.episode,
+        scene: projectMeta.scene,
+        shot: projectMeta.shot,
+        layer: projectMeta.layer,
         images: imageResult.absoluteImages,
         frame_config: { 帧号: frameNumbers },
         base_lora_ref: baseLoraRef || null,

@@ -26,7 +26,7 @@ export default async function FrameTrainPage({ searchParams }: FrameTrainPagePro
       active="frame"
       title={
         isHistoryMode
-          ? `插帧任务 · ${task?.name}`
+          ? (task?.name ? `插帧任务 · ${task.name}` : "插帧任务")
           : isDraftMode
             ? "插帧任务 · 导入预览"
             : "插帧任务"
